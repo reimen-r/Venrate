@@ -24,7 +24,8 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 - **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets + NetworkFirst for `/api/`
 - **Code Splitting**: `React.lazy()` for all tabs. Named exports require the `.then(m => ({ default: m.X }))` wrapper.
 - **Error Boundary**: `react-error-boundary` wraps `<App />` in `main.tsx`
-- **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/notifications.ts` (native browser notifications), `src/constants.ts`, `src/types.ts`
+- **Analytics**: PostHog (`posthog-js`) initialized in `src/lib/analytics.ts`, imported in `main.tsx`. Requires `VITE_POSTHOG_KEY` env var — app runs fine without it (conditional init). Tracks pageviews, pageleaves, device, browser, country. Custom events via `posthog.capture('event_name')`.
+- **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/analytics.ts` (PostHog init), `src/lib/notifications.ts` (native browser notifications), `src/constants.ts`, `src/types.ts`
 
 ## Rate Fetching (server.ts) — hard-earned
 - **er-api is the PRIMARY source** for BCV USD/EUR (reliable). Monitor scraping (`monitordedivisavenezuela.com`) is only a *secondary* filler and Binance P2P comes from `usdt.com.ve`.
@@ -101,6 +102,7 @@ Never use hardcoded `text-white` or `text-[#eaecfa]`. Use `text-on-surface`. Nev
 - GitHub auto-deploys on push to main. CLI deploy: `railway up --detach --service venrate`
 - Two services exist: `venrate` and `Venrate`. The active one for CLI deploys is `venrate`.
 - PORT env var: `parseInt(process.env.PORT || '3000', 10)`
+- **Required env var**: `VITE_POSTHOG_KEY` (PostHog API key, starts with `phc_`). Set in Railway → Settings → Variables. Without it, analytics silently skip (no crash). **Vite inlines it at build time** — changing the variable requires a redeploy, not just a restart.
 
 ### No Test Framework
 Verify changes with `npm run lint && npm run build` then manual browser check.
