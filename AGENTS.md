@@ -24,8 +24,7 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 - **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets + NetworkFirst for `/api/`
 - **Code Splitting**: `React.lazy()` for all tabs. Named exports require the `.then(m => ({ default: m.X }))` wrapper.
 - **Error Boundary**: `react-error-boundary` wraps `<App />` in `main.tsx`
-- **Analytics**: PostHog (`posthog-js`) initialized in `src/lib/analytics.ts`, imported in `main.tsx`. Requires `VITE_POSTHOG_KEY` env var — app runs fine without it (conditional init). Tracks pageviews, pageleaves, device, browser, country. Custom events via `posthog.capture('event_name')`.
-- **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/analytics.ts` (PostHog init), `src/lib/notifications.ts` (native browser notifications), `src/constants.ts`, `src/types.ts`
+- **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/notifications.ts` (native browser notifications), `src/constants.ts`, `src/types.ts`
 
 ## Rate Fetching (server.ts) — hard-earned
 - **er-api is the PRIMARY source** for BCV USD/EUR (reliable). Monitor scraping (`monitordedivisavenezuela.com`) is only a *secondary* filler and Binance P2P comes from `usdt.com.ve`.
@@ -65,8 +64,7 @@ Reset via Settings → "Reiniciar Alertas por Defecto" (sets defaults, persisten
 
 ## Components with Quirks
 - **`AnimatedNumber`**: Spring count-up using `motion/react` `useMotionValue` + `useSpring` + `useTransform`. Requires `value` prop to change for re-animation.
-- **`DashboardTab`**: Calculator swap button rotates 180° (spring). Hero rate flashes green/red on API update (ref comparison). Spread gauge bar animates via `motion.div left` with spring. Home rates are filtered by the `widgetRateIds` prop (the widgets selected in Settings).
-- **Calculator amount inputs** use `type="text"` + `inputMode="decimal"` (NOT `type="number"` — that can't render thousands separators) with es-VE formatting: thousands `.`, decimals `,` (e.g. `5.000,50`). Module-scoped helpers `formatEsVe`/`parseEsVe` in `DashboardTab.tsx`; the editable "De" field keeps a `fromDraft`/`fromDraftFocused` state so the cursor doesn't jump while typing and decimal commas survive.
+- **`DashboardTab`**: Calculator swap button rotates 180° (spring). Hero rate flashes green/red on API update (ref comparison). Spread gauge bar animates via `motion.div left` with spring. Home rates are filtered by the `widgetRateIds` prop (the widgets selected in Settings). Calculator inputs use dynamic `type` (`"text"` for VES, `"number"` for others) — see VES Formatting below.
 - **`CurrencySelect`**: `@headlessui/react` Listbox replacing native `<select>` (native `<option>` cannot render images). Currency icons are emoji flags (`🇺🇸🇪🇺🇻🇪`) + a green `₮` badge for USDT. Use `transition` on `Listbox.Options` (NOT `AnimatePresence` + `static` — that combination leaves the dropdown stuck open).
 - **`ShareableConversionCard`**: Rendered as a `forwardRef` div, captured with `html-to-image` `toPng` via a `useRef` in `DashboardTab`, then shared through the Web Share API (falls back to download).
 - **`HistoryTab`**: Chart uses Recharts `AreaChart`. Mock data scaled to live rates via ratio. `animationDuration` per series for staggered draw.
@@ -74,15 +72,12 @@ Reset via Settings → "Reiniciar Alertas por Defecto" (sets defaults, persisten
 - **`BottomNavBar`**: Floating pill container (`glass-strong rounded-3xl`). Active indicator uses `layoutId="nav-pill"` (spring stiffness 380, damping 28).
 - **`TopAppBar`**: Scroll-aware elevation (`glass-strong` or transparent). Live pulse dot with CSS `animate-ping`. Refresh spinner uses `motion.div rotate 360 infinite linear`.
 
-## Security (repo is PUBLIC) — hard-earned
-- The repo is **public** on GitHub. Never commit real secrets.
-- `.env.example` is **intentionally tracked** (`.gitignore` has `!.env.example`), but it must only contain **placeholders**. A real `GEMINI_API_KEY` was once committed there and exposed publicly — that triggered a full history rewrite.
-- Real secrets live only in Railway/AI Studio secrets (env vars), not in any committed file.
-- If a secret leaks: replace it in the file, then purge history with `git-filter-repo --replace-text` + force-push. `git-filter-repo` is installed via pip at `C:\Users\reimen\AppData\Roaming\Python\Python314\Scripts\git-filter-repo.exe` (not on PATH — invoke by full path). It removes the `origin` remote, so re-add it after.
-- The user must **rotate/revoke** any leaked key — removing it from history does not un-expose it.
-
-## Screenshots (README)
-- Real app captures live in `screenshots/*.png` and are referenced in `README.md`. Keep filenames in sync (`dashboard/calculator/history/alerts/settings.png`).
+## VES Formatting (Calculator Inputs) — hard-earned
+The calculator inputs in `DashboardTab` use locale-aware formatting for VES:
+- **Helpers**: `formatVES` / `parseVES` at the top of `DashboardTab.tsx` — uses `Intl.NumberFormat('es-VE')` (dot thousands separator, comma decimal separator).
+- **Dynamic type**: VES inputs use `type="text" inputMode="decimal"`, other currencies use `type="number" step="0.01"`.
+- **Parsing**: `parseVES` strips dots, replaces comma with dot, then `parseFloat`.
+- When modifying calculator inputs, preserve this pattern: text input for VES, number input for USD/EUR/USDT.
 
 ## Critical Gotchas
 
@@ -102,7 +97,6 @@ Never use hardcoded `text-white` or `text-[#eaecfa]`. Use `text-on-surface`. Nev
 - GitHub auto-deploys on push to main. CLI deploy: `railway up --detach --service venrate`
 - Two services exist: `venrate` and `Venrate`. The active one for CLI deploys is `venrate`.
 - PORT env var: `parseInt(process.env.PORT || '3000', 10)`
-- **Required env var**: `VITE_POSTHOG_KEY` (PostHog API key, starts with `phc_`). Set in Railway → Settings → Variables. Without it, analytics silently skip (no crash). **Vite inlines it at build time** — changing the variable requires a redeploy, not just a restart.
 
 ### No Test Framework
 Verify changes with `npm run lint && npm run build` then manual browser check.
