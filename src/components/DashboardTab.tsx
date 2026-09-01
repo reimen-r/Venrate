@@ -33,7 +33,7 @@ const containerVariants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { staggerChildren: 0.07, delayChildren: 0.05 },
+    transition: { staggerChildren: 0.04, delayChildren: 0.02 },
   },
 };
 
@@ -55,6 +55,8 @@ const cardHover = {
 
 const vesFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatVES = (v: number) => vesFormat.format(v);
+const vesInputFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 0, maximumFractionDigits: 6 });
+const formatVESInput = (v: number) => vesInputFormat.format(v);
 const parseVES = (s: string) => parseFloat(s.replace(/\./g, '').replace(',', '.'));
 
 export const DashboardTab = React.memo<DashboardTabProps>(({
@@ -79,6 +81,18 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   const [isGeneratingImage, setIsGeneratingImage] = useState<boolean>(false);
   const shareCardRef = useRef<HTMLDivElement>(null);
 
+  const [fromFocused, setFromFocused] = useState(false);
+  const [fromRaw, setFromRaw] = useState('');
+  const [toFocused, setToFocused] = useState(false);
+  const [toRaw, setToRaw] = useState('');
+
+  const resetVesEdit = () => {
+    setFromFocused(false);
+    setToFocused(false);
+    setFromRaw('');
+    setToRaw('');
+  };
+
   const fromObj = CALCULATOR_CURRENCIES.find(c => c.id === fromCurrency) || CALCULATOR_CURRENCIES[1];
   const toObj = CALCULATOR_CURRENCIES.find(c => c.id === toCurrency) || CALCULATOR_CURRENCIES[0];
   const fromRate = fromObj.getRate(rates);
@@ -86,10 +100,23 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   const convertedAmount = toRate !== 0 ? (calcAmount * fromRate) / toRate : 0;
 
   const handleSwapCurrencies = () => {
+    resetVesEdit();
     setSwapped(p => !p);
     setFromCurrency(toCurrency);
     setToCurrency(fromCurrency);
     onTriggerToast('Dirección de conversión intercambiada', 'info');
+  };
+
+  const handleFromChange = (id: string) => {
+    resetVesEdit();
+    if (id === toCurrency) setToCurrency(fromCurrency);
+    setFromCurrency(id);
+  };
+
+  const handleToChange = (id: string) => {
+    resetVesEdit();
+    if (id === fromCurrency) setFromCurrency(toCurrency);
+    setToCurrency(id);
   };
 
   const bcvRate = rates.find(r => r.id === 'bcvUsd')?.rate || 685.94;
@@ -340,9 +367,8 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                 <label className="font-mono text-[10px] text-slate-500 tracking-wider font-semibold uppercase">De</label>
                 <CurrencySelect
                   value={fromCurrency}
-                  onChange={setFromCurrency}
+                  onChange={handleFromChange}
                   currencies={CALCULATOR_CURRENCIES}
-                  excludeId={toCurrency}
                 />
               </div>
               <div className="relative">
@@ -350,10 +376,26 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                   type={fromObj.code === 'VES' ? 'text' : 'number'}
                   step={fromObj.code === 'VES' ? undefined : '0.01'}
                   inputMode={fromObj.code === 'VES' ? 'decimal' : undefined}
-                  value={fromObj.code === 'VES' ? (calcAmount === 0 ? '' : formatVES(calcAmount)) : (calcAmount === 0 ? '' : calcAmount)}
+                  value={fromObj.code === 'VES'
+                    ? (fromFocused ? fromRaw : (calcAmount === 0 ? '' : formatVES(calcAmount)))
+                    : (calcAmount === 0 ? '' : calcAmount)}
+                  onFocus={() => {
+                    if (fromObj.code === 'VES') {
+                      setFromRaw(calcAmount === 0 ? '' : formatVESInput(calcAmount));
+                      setFromFocused(true);
+                    }
+                  }}
+                  onBlur={() => setFromFocused(false)}
                   onChange={(e) => {
-                    const raw = fromObj.code === 'VES' ? parseVES(e.target.value) : parseFloat(e.target.value);
-                    setCalcAmount(isNaN(raw) ? 0 : raw);
+                    const raw = e.target.value;
+                    if (fromObj.code === 'VES') {
+                      setFromRaw(raw);
+                      const n = parseVES(raw);
+                      setCalcAmount(isNaN(n) ? 0 : n);
+                    } else {
+                      const n = parseFloat(raw);
+                      setCalcAmount(isNaN(n) ? 0 : n);
+                    }
                   }}
                   className="w-full bg-white/[0.02] border border-white/[0.06] rounded-2xl px-5 py-4 font-mono text-2xl text-on-surface outline-none focus:border-primary/30 transition-all placeholder:text-slate-700"
                   placeholder={fromObj.code === 'VES' ? '0,00' : '0.00'}
@@ -364,7 +406,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </div>
             </div>
 
-            <div className="flex justify-center -my-3 relative z-10">
+            <div className="flex justify-center">
               <motion.button
                 onClick={handleSwapCurrencies}
                 animate={{ rotate: swapped ? 180 : 0 }}
@@ -383,9 +425,8 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                 <label className="font-mono text-[10px] text-slate-500 tracking-wider font-semibold uppercase">A</label>
                 <CurrencySelect
                   value={toCurrency}
-                  onChange={setToCurrency}
+                  onChange={handleToChange}
                   currencies={CALCULATOR_CURRENCIES}
-                  excludeId={fromCurrency}
                   accent="secondary"
                 />
               </div>
@@ -394,10 +435,28 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                   type={toObj.code === 'VES' ? 'text' : 'number'}
                   step={toObj.code === 'VES' ? undefined : '0.01'}
                   inputMode={toObj.code === 'VES' ? 'decimal' : undefined}
-                  value={toObj.code === 'VES' ? (convertedAmount === 0 ? '' : formatVES(convertedAmount)) : (convertedAmount === 0 ? '' : parseFloat(convertedAmount.toFixed(2)))}
+                  value={toObj.code === 'VES'
+                    ? (toFocused ? toRaw : (convertedAmount === 0 ? '' : formatVES(convertedAmount)))
+                    : (convertedAmount === 0 ? '' : parseFloat(convertedAmount.toFixed(convertedAmount < 1 ? 4 : 2)))}
+                  onFocus={() => {
+                    if (toObj.code === 'VES') {
+                      setToRaw(convertedAmount === 0 ? '' : formatVESInput(convertedAmount));
+                      setToFocused(true);
+                    }
+                  }}
+                  onBlur={() => setToFocused(false)}
                   onChange={(e) => {
-                    const raw = toObj.code === 'VES' ? parseVES(e.target.value) : parseFloat(e.target.value);
-                    if (fromRate !== 0) setCalcAmount(isNaN(raw) ? 0 : (raw * toRate) / fromRate);
+                    const raw = e.target.value;
+                    if (fromRate !== 0) {
+                      if (toObj.code === 'VES') {
+                        setToRaw(raw);
+                        const n = parseVES(raw);
+                        setCalcAmount(isNaN(n) ? 0 : (n * toRate) / fromRate);
+                      } else {
+                        const n = parseFloat(raw);
+                        setCalcAmount(isNaN(n) ? 0 : (n * toRate) / fromRate);
+                      }
+                    }
                   }}
                   className="w-full bg-white/[0.02] border border-white/[0.06] rounded-2xl px-5 py-4 font-mono text-2xl text-on-surface outline-none focus:border-primary/30 transition-all placeholder:text-slate-700"
                   placeholder={toObj.code === 'VES' ? '0,00' : '0.00'}
