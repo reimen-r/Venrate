@@ -21,14 +21,22 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 
 ## Architecture
 - **Backend**: Express serves SPA from `dist/` + `/api/rates` endpoint. 5-min in-memory cache (`CACHE_TTL = 300000`), 30 req/min rate limit, SWR (stale-while-revalidate) cache refresh + background pre-warm on startup. Helmet has CSP and COEP disabled. Static assets: `/assets` cached 1y immutable, `sw.js` + `index.html` no-cache.
-- **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets + NetworkFirst for `/api/`
-- **Code Splitting**: `React.lazy()` for all tabs. Named exports require the `.then(m => ({ default: m.X }))` wrapper.
+- **`/api/rates`**: responds with the pre-serialized `cache.json` string via `res.send()` (never `res.json()` on the hot path) + `Cache-Control: public, max-age=30, stale-while-revalidate=300`. Keep the `Content-Type: application/json` header set once.
+- **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets + NetworkFirst for `/api/` + CacheFirst for Google Fonts (`google-fonts`, 1y)
+- **Code Splitting**: `React.lazy()` for all tabs. Named exports require the `.then(m => ({ default: m.X }))` wrapper. The `DashboardTab` chunk is `modulepreload`'d in `index.html` via the `preloadDashboardChunk` Vite plugin (initial tab paints without a Suspense flash). After the initial load, `App.tsx` prefetches the History/Alerts/Settings chunks (~2s idle) so tab switches are instant.
 - **Error Boundary**: `react-error-boundary` wraps `<App />` in `main.tsx`
-- **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/notifications.ts` (native browser notifications), `src/constants.ts`, `src/types.ts`
+- **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/notifications.ts` (native browser notifications), `src/lib/analytics.ts` (PostHog, lazily loaded — see below), `src/constants.ts`, `src/types.ts`
+
+## Performance & Bundling
+- **PostHog must stay lazy**: `analytics.ts` dynamic-imports `posthog-js` inside a `requestIdleCallback` (fallback `setTimeout` 3s). A static top-level import pulls ~85 kB gz into the critical path — don't revert it. Only initializes if `VITE_POSTHOG_KEY` is set.
+- **Google Fonts load via `<link rel="stylesheet">` in `index.html`** (with preconnect), NOT via CSS `@import`. The old `@import` in `index.css` was render-blocking (fonts fetched only after the CSS parse).
+- **`build.target: 'esnext'`** in `vite.config.ts` — assumes modern browsers; don't lower it without a reason.
 
 ## Rate Fetching (server.ts) — hard-earned
 - **er-api is the PRIMARY source** for BCV USD/EUR (reliable). Monitor scraping (`monitordedivisavenezuela.com`) is only a *secondary* filler and Binance P2P comes from `usdt.com.ve`.
 - **Plausibility guard**: `isPlausible()` rejects any rate outside 500–1500 VES. This exists because the monitor scrape sometimes returns corrupt 10x-smaller values (e.g. `68` instead of `773`) that previously overwrote good data and showed wrong amounts in the UI.
+- **`change` is real**: `pctChange()` computes the % change against the previous cached rate, not random. Returns 0 when there's no prior cache.
+- **Secondary sources run in parallel**: the usdt.com.ve scrape and the monitor scrape are wrapped in async IIFEs and awaited via `Promise.all` (each with its own timeout), so cold-cache builds take ~6s max instead of ~12s.
 - When changing rate sources, keep er-api first and never let scraped values override valid er-api data.
 - **Every outbound fetch** (all 4: er-api USD/EUR, usdt.com.ve, monitordedivisavenezuela.com) must carry `signal: AbortSignal.timeout(6000)` and `redirect: 'error'` — copy this pattern for any new fetch source. These were added after an audit flagged a missing timeout (hung upstream wedges the refresh ~5 min) and redirect-following (SSRF class).
 - **NEVER remove `app.set('trust proxy', 1)`** (server.ts:11). Without it, Express keys the 30 req/min rate limiter on Railway's proxy IP, collapsing all users into one shared bucket — a single attacker can exhaust it and DoS the whole `/api/rates` feed for everyone. This was a confirmed security finding.
@@ -43,13 +51,14 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 - **Fonts**: `font-display` (Space Grotesk) for headings, `font-mono` (JetBrains Mono) for data, `font-sans` (Inter) for body.
 - **Dark/light**: `html.dark` (default) / `html.light` toggle via `App.tsx`. CSS token overrides in `html.light { … }` block.
 - **Reduced motion**: `@media (prefers-reduced-motion: reduce)` disables all animations + hides aurora orbs.
+- **Scrollbars are hidden globally** (`scrollbar-width: none` + `*::-webkit-scrollbar { display: none }` in `index.css`). Don't reintroduce a styled scrollbar; page and containers still scroll normally. `.no-scrollbar` utility exists for internal containers.
 
 ## Animation Conventions
-- Page transitions: `AnimatePresence mode="wait"` in `App.tsx`, keyed on `activeTab`. Fade + slide + scale (0.35s).
+- Page transitions: `AnimatePresence mode="wait"` in `App.tsx`, keyed on `activeTab`. Fade + slide + scale (enter 0.2s, exit 0.15s).
 - `layoutId` morphing: bottom nav pill (`nav-pill`), timeframe slider (`time-pill`), spread/forecast tabs (`analysis-pill`).
-- Staggered entrance: each tab uses `containerVariants` + `itemVariants` (spring, stagger 0.07–0.08s).
+- Staggered entrance: each tab uses `containerVariants` + `itemVariants` (spring, stagger 0.04s).
 - Toasts: spring entrance + exit, progress bar animation via `motion.div width 100%→0%` over `TOAST_DURATION`.
-- `Background` component: fixed `-z-10`, pointer-events-none, aurora orbs with CSS keyframe drift.
+- `Background` component: fixed `-z-10`, pointer-events-none, aurora orbs with CSS keyframe drift. Pauses all orb/grain animations via `.aurora-paused` when the tab is hidden (`visibilitychange` in `Background.tsx`).
 
 ## State Persistence (localStorage)
 | Key | Type | Set in |
@@ -63,9 +72,9 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 Reset via Settings → "Reiniciar Alertas por Defecto" (sets defaults, persistence effect re-saves them).
 
 ## Components with Quirks
-- **`AnimatedNumber`**: Spring count-up using `motion/react` `useMotionValue` + `useSpring` + `useTransform`. Requires `value` prop to change for re-animation.
-- **`DashboardTab`**: Calculator swap button rotates 180° (spring). Hero rate flashes green/red on API update (ref comparison). Spread gauge bar animates via `motion.div left` with spring. Home rates are filtered by the `widgetRateIds` prop (the widgets selected in Settings). Calculator inputs use dynamic `type` (`"text"` for VES, `"number"` for others) — see VES Formatting below.
-- **`CurrencySelect`**: `@headlessui/react` Listbox replacing native `<select>` (native `<option>` cannot render images). Currency icons are emoji flags (`🇺🇸🇪🇺🇻🇪`) + a green `₮` badge for USDT. Use `transition` on `Listbox.Options` (NOT `AnimatePresence` + `static` — that combination leaves the dropdown stuck open).
+- **`AnimatedNumber`**: Spring count-up using `motion/react` `useMotionValue` + `useSpring` + `useTransform`. Requires `value` prop to change for re-animation. Snap-displays the value (no spring) when `|value - current| < 0.01` to avoid useless animation churn on negligible rate deltas.
+- **`DashboardTab`**: Calculator swap button rotates 180° (spring). Both currency dropdowns list all 4 currencies — VES is selectable as source directly; picking the same currency on both sides auto-swaps (`handleFromChange`/`handleToChange`). Hero rate flashes green/red on API update (ref comparison). Spread gauge bar animates via `motion.div left` with spring. Home rates are filtered by the `widgetRateIds` prop (the widgets selected in Settings). Calculator inputs use dynamic `type` (`"text"` for VES, `"number"` for others) — see VES Formatting below.
+- **`CurrencySelect`**: `@headlessui/react` Listbox replacing native `<select>` (native `<option>` cannot render images). Currency icons are emoji flags (`🇺🇸🇪🇺🇻🇪`) + a green `₮` badge for USDT. Use `transition` on `Listbox.Options` (NOT `AnimatePresence` + `static` — that combination leaves the dropdown stuck open). The `excludeId` prop is optional and currently unused (DashboardTab guards same-currency by swapping instead).
 - **`ShareableConversionCard`**: Rendered as a `forwardRef` div, captured with `html-to-image` `toPng` via a `useRef` in `DashboardTab`, then shared through the Web Share API (falls back to download).
 - **`HistoryTab`**: Chart uses Recharts `AreaChart`. Mock data scaled to live rates via ratio. `animationDuration` per series for staggered draw.
 - **`AlertsTab`**: Form disables button during `isSubmitting` and `submitted` states (2s cooldown). Validation error shows inline `motion.p`.
@@ -73,13 +82,17 @@ Reset via Settings → "Reiniciar Alertas por Defecto" (sets defaults, persisten
 - **`TopAppBar`**: Scroll-aware elevation (`glass-strong` or transparent). Live pulse dot with CSS `animate-ping`. Refresh spinner uses `motion.div rotate 360 infinite linear`.
 
 ## VES Formatting (Calculator Inputs) — hard-earned
-The calculator inputs in `DashboardTab` use locale-aware formatting for VES:
-- **Helpers**: `formatVES` / `parseVES` at the top of `DashboardTab.tsx` — uses `Intl.NumberFormat('es-VE')` (dot thousands separator, comma decimal separator).
+The calculator inputs in `DashboardTab` use locale-aware formatting for VES (`es-VE`: dot thousands separator, comma decimal):
+- **Helpers** at the top of `DashboardTab.tsx`: `formatVES` (2 decimals, for display), `formatVESInput` (0–6 decimals, for editing init) and `parseVES` (strips dots, comma→dot, then `parseFloat`).
 - **Dynamic type**: VES inputs use `type="text" inputMode="decimal"`, other currencies use `type="number" step="0.01"`.
-- **Parsing**: `parseVES` strips dots, replaces comma with dot, then `parseFloat`.
+- **Format-on-blur (critical)**: while a VES input is focused it shows the raw typed text (`fromRaw`/`toRaw`); on blur it formats to `formatVES`. Do NOT format live on every keystroke — the old code did and swallowed digits (typed "12" → "1,00" because the forced ",00" suffix became a rounded decimal). `resetVesEdit()` clears the raw/focus state on swap and currency change.
+- **Result decimals**: the non-VES result input shows `parseFloat(convertedAmount.toFixed(convertedAmount < 1 ? 4 : 2))` — 4 decimals for sub-1 results (1 Bs → 0.0013 USD), 2 otherwise. Keeps small conversions from displaying `0.00`.
 - When modifying calculator inputs, preserve this pattern: text input for VES, number input for USD/EUR/USDT.
 
 ## Critical Gotchas
+
+### Tailwind 4 `space-y` + negative margins
+`space-y-*` compiles to `:where(& > :not(:last-child))`, so its specificity is just the class (0,1,0). A negative-margin utility (`-my-3`) declared later on the same element **wins the cascade** — it's not overridden. This caused the calculator swap button to overlap the currency inputs on mobile (it used `-my-3 relative z-10`). The swap wrapper is now a plain `flex justify-center`. Don't reintroduce negative margins on `space-y` children; put them on a non-`space-y` wrapper instead.
 
 ### Lazy Loading with Named Exports
 React.lazy() requires default exports. Components use named exports:
