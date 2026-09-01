@@ -10,7 +10,7 @@ interface BottomNavBarProps {
   alertsCount?: number;
 }
 
-export const BottomNavBar: React.FC<BottomNavBarProps> = ({ activeTab, onChangeTab, alertsCount = 0 }) => {
+export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(({ activeTab, onChangeTab, alertsCount = 0 }) => {
   const navItems = [
     { id: 'dashboard' as TabType, label: 'Inicio', icon: LayoutDashboard },
     { id: 'history' as TabType, label: 'Historial', icon: TrendingUp },
@@ -74,4 +74,4 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({ activeTab, onChangeT
       </div>
     </nav>
   );
-};
+});

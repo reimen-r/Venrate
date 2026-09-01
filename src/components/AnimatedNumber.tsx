@@ -35,6 +35,10 @@ export function AnimatedNumber({
   });
 
   useEffect(() => {
+    if (Math.abs(value - mv.get()) < 0.01) {
+      mv.set(value);
+      return;
+    }
     const controls = animate(mv, value, {
       duration,
       ease: [0.32, 0.72, 0, 1],

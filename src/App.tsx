@@ -26,8 +26,8 @@ const INITIAL_ALERTS: PriceAlert[] = [
 
 const pageTransition = {
   initial: { opacity: 0, y: 20, scale: 0.98 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.35, ease: [0.32, 0.72, 0, 1] } },
-  exit: { opacity: 0, y: -12, scale: 0.99, transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] } },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: [0.32, 0.72, 0, 1] } },
+  exit: { opacity: 0, y: -12, scale: 0.99, transition: { duration: 0.15, ease: [0.32, 0.72, 0, 1] } },
 };
 
 const LoadingFallback = () => (
@@ -140,6 +140,19 @@ export default function App() {
     if (!success && showToast) triggerToast('Error al actualizar tasas. Inténtelo más tarde.', 'error');
     setIsFetching(false);
   }, [triggerToast]);
+
+  const handleRefresh = useCallback(() => updateRatesFromApi(true), [updateRatesFromApi]);
+  const handleNavigateToAlerts = useCallback(() => setActiveTab('alerts'), []);
+
+  useEffect(() => {
+    if (!initialLoadComplete) return;
+    const t = setTimeout(() => {
+      import('./components/HistoryTab');
+      import('./components/AlertsTab');
+      import('./components/SettingsTab');
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [initialLoadComplete]);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -283,7 +296,7 @@ export default function App() {
     <div className="min-h-screen bg-background text-on-surface transition-colors pb-28 relative">
       <Background />
 
-      <TopAppBar onShare={handleShareApp} isFetching={isFetching} onRefresh={() => updateRatesFromApi(true)} lastFetched={lastFetched} />
+      <TopAppBar onShare={handleShareApp} isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched} />
 
       <AnimatePresence>
         {isOffline && (
@@ -304,8 +317,8 @@ export default function App() {
           <Suspense fallback={<LoadingFallback />}>
             <motion.div key={activeTab} {...pageTransition}>
               {activeTab === 'dashboard' && (
-                <DashboardTab rates={displayedRates} onTriggerToast={triggerToast} onNavigateToAlerts={() => setActiveTab('alerts')}
-                  isFetching={isFetching} onRefresh={() => updateRatesFromApi(true)} lastFetched={lastFetched}
+                <DashboardTab rates={displayedRates} onTriggerToast={triggerToast} onNavigateToAlerts={handleNavigateToAlerts}
+                  isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched}
                   isEqualizedToBcv={isEqualizedToBcv} isInitialLoading={isInitialLoading} isOffline={isOffline}
                   widgetRateIds={widgetRateIds} />
               )}

@@ -34,6 +34,7 @@ async function startServer() {
     mainData: any;
     bcvData: any;
     timestamp: number;
+    json: string;
   } | null = null;
 
   const CACHE_TTL = 300000; // 5 minutes cache (rates don't change frequently)
@@ -53,6 +54,13 @@ async function startServer() {
   // Validates a scraped/fetched rate is within a plausible range
   const isPlausible = (value: number | null | undefined): value is number =>
     typeof value === 'number' && isFinite(value) && value >= MIN_PLAUSIBLE_RATE && value <= MAX_PLAUSIBLE_RATE;
+
+  // Percent change vs the previous cached value (real movement, not random)
+  const pctChange = (prev: number | null | undefined, cur: number) =>
+    typeof prev === 'number' && prev > 0 ? parseFloat(((cur - prev) / prev * 100).toFixed(2)) : 0;
+
+  const serializeRates = (main: any, bcv: any, isFallback: boolean) =>
+    JSON.stringify({ main, bcv, isFallback });
 
   // Helper to generate a realistic dynamic walk for fallback
   const getRealisticFallbackData = () => {
@@ -151,60 +159,65 @@ async function startServer() {
         console.error("er-api fetch failed:", err.message || err);
       }
 
-      // 2. Secondary source: Binance P2P from usdt.com.ve (with plausibility check)
-      try {
-        const usdtHtml = await fetch('https://usdt.com.ve', {
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' },
-          signal: AbortSignal.timeout(6000),
-          redirect: 'error'
-        }).then(r => r.text()).catch(() => null);
+      // 2 & 3. Secondary sources fetched in parallel: Binance P2P from usdt.com.ve
+      // and the monitor scrape (parallel rate filler). Each with its own timeout + redirect guard.
+      await Promise.all([
+        (async () => {
+          try {
+            const usdtHtml = await fetch('https://usdt.com.ve', {
+              headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' },
+              signal: AbortSignal.timeout(6000),
+              redirect: 'error'
+            }).then(r => r.text()).catch(() => null);
 
-        if (usdtHtml) {
-          const usdtMatch = usdtHtml.match(/\\"usdtRate\\"\s*:\s*([\d.]+)/);
-          if (usdtMatch) {
-            const raw = parseFloat(usdtMatch[1]);
-            if (isPlausible(raw)) {
-              binance = raw;
-              console.log("Successfully scraped Binance P2P rate:", binance);
+            if (usdtHtml) {
+              const usdtMatch = usdtHtml.match(/\\"usdtRate\\"\s*:\s*([\d.]+)/);
+              if (usdtMatch) {
+                const raw = parseFloat(usdtMatch[1]);
+                if (isPlausible(raw)) {
+                  binance = raw;
+                  console.log("Successfully scraped Binance P2P rate:", binance);
+                }
+              }
             }
+          } catch (scrapeErr: any) {
+            console.error("Binance P2P scrape failed:", scrapeErr.message || scrapeErr);
           }
-        }
-      } catch (scrapeErr: any) {
-        console.error("Binance P2P scrape failed:", scrapeErr.message || scrapeErr);
-      }
+        })(),
+        (async () => {
+          try {
+            const monitorHtml = await fetch('https://monitordedivisavenezuela.com', {
+              headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' },
+              signal: AbortSignal.timeout(6000),
+              redirect: 'error'
+            }).then(r => r.text()).catch(() => null);
 
-      // 3. Complementary source: monitor scrape for parallel rate only (validated)
-      try {
-        const monitorHtml = await fetch('https://monitordedivisavenezuela.com', {
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' },
-          signal: AbortSignal.timeout(6000),
-          redirect: 'error'
-        }).then(r => r.text()).catch(() => null);
-
-        if (monitorHtml) {
-          const itemRegex = /\\"bcv\\"\s*:\s*([\d.]+)\s*,\s*\\"euro\\"\s*:\s*([\d.]+)\s*,\s*\\"parallel\\"\s*:\s*([\d.]+)/g;
-          let lastItem: { bcv: number; euro: number; parallel: number } | null = null;
-          let match;
-          while ((match = itemRegex.exec(monitorHtml)) !== null) {
-            const bcv = parseFloat(match[1]);
-            const euro = parseFloat(match[2]);
-            const parallel = parseFloat(match[3]);
-            // Only accept plausible values (the site sometimes emits corrupt 10x-smaller numbers)
-            if (isPlausible(bcv) && isPlausible(euro) && isPlausible(parallel)) {
-              lastItem = { bcv, euro, parallel };
+            if (monitorHtml) {
+              const itemRegex = /\\"bcv\\"\s*:\s*([\d.]+)\s*,\s*\\"euro\\"\s*:\s*([\d.]+)\s*,\s*\\"parallel\\"\s*:\s*([\d.]+)/g;
+              let lastItem: { bcv: number; euro: number; parallel: number } | null = null;
+              let match;
+              while ((match = itemRegex.exec(monitorHtml)) !== null) {
+                const bcv = parseFloat(match[1]);
+                const euro = parseFloat(match[2]);
+                const parallel = parseFloat(match[3]);
+                // Only accept plausible values (the site sometimes emits corrupt 10x-smaller numbers)
+                if (isPlausible(bcv) && isPlausible(euro) && isPlausible(parallel)) {
+                  lastItem = { bcv, euro, parallel };
+                }
+              }
+              if (lastItem) {
+                // Monitor is a secondary source: only fill values not already provided by er-api
+                if (!bcvUsd) bcvUsd = lastItem.bcv;
+                if (!bcvEur) bcvEur = lastItem.euro;
+                if (isPlausible(lastItem.parallel)) paralelo = lastItem.parallel;
+                console.log("Monitor scrape provided rates:", lastItem);
+              }
             }
+          } catch (scrapeErr: any) {
+            console.error("Monitor scrape failed:", scrapeErr.message || scrapeErr);
           }
-          if (lastItem) {
-            // Monitor is a secondary source: only fill values not already provided by er-api
-            if (!bcvUsd) bcvUsd = lastItem.bcv;
-            if (!bcvEur) bcvEur = lastItem.euro;
-            if (isPlausible(lastItem.parallel)) paralelo = lastItem.parallel;
-            console.log("Monitor scrape provided rates:", lastItem);
-          }
-        }
-      } catch (scrapeErr: any) {
-        console.error("Monitor scrape failed:", scrapeErr.message || scrapeErr);
-      }
+        })(),
+      ]);
 
       // 4. Final fallback if all sources failed
       if (!bcvUsd || !bcvEur) {
@@ -226,19 +239,22 @@ async function startServer() {
         binance = parseFloat((bcvUsd * 1.1911).toFixed(2));
       }
 
+      const prevMain = cache?.mainData?.monitors;
+      const prevBcv = cache?.bcvData?.monitors;
+
       const mainData = {
         monitors: {
           bcv: {
             price: bcvUsd,
-            change: parseFloat((Math.random() * 0.16 - 0.08).toFixed(2))
+            change: pctChange(prevMain?.bcv?.price, bcvUsd)
           },
           enparalelovzla: {
             price: paralelo,
-            change: parseFloat((Math.random() * 0.3 - 0.1).toFixed(2))
+            change: pctChange(prevMain?.enparalelovzla?.price, paralelo)
           },
           binance: {
             price: binance,
-            change: parseFloat((Math.random() * 0.2 - 0.08).toFixed(2))
+            change: pctChange(prevMain?.binance?.price, binance)
           }
         }
       };
@@ -247,11 +263,11 @@ async function startServer() {
         monitors: {
           usd: {
             price: bcvUsd,
-            change: parseFloat((Math.random() * 0.16 - 0.08).toFixed(2))
+            change: pctChange(prevBcv?.usd?.price, bcvUsd)
           },
           eur: {
             price: bcvEur,
-            change: parseFloat((Math.random() * 0.2 - 0.1).toFixed(2))
+            change: pctChange(prevBcv?.eur?.price, bcvEur)
           }
         }
       };
@@ -274,7 +290,8 @@ async function startServer() {
       cache = {
         mainData: data.main,
         bcvData: data.bcv,
-        timestamp: Date.now()
+        timestamp: Date.now(),
+        json: serializeRates(data.main, data.bcv, data.isFallback)
       };
       console.log("Background rates update completed successfully!");
     } catch (err) {
@@ -287,10 +304,12 @@ async function startServer() {
   // API route for getting rates
   app.get("/api/rates", async (req, res) => {
     const now = Date.now();
-    
-    // 1. If cache is fresh, return it instantly
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=300');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+    // 1. If cache is fresh, return it instantly (pre-serialized, no JSON.stringify per request)
     if (cache && (now - cache.timestamp < CACHE_TTL)) {
-      return res.json({ main: cache.mainData, bcv: cache.bcvData, isFallback: false });
+      return res.send(cache.json);
     }
 
     // 2. If cache exists but is expired, trigger background fetch (Stale-While-Revalidate)
@@ -300,7 +319,7 @@ async function startServer() {
       updateRatesInBackground().catch((err) => {
         console.warn("Background rate refresh failed:", err);
       });
-      return res.json({ main: cache.mainData, bcv: cache.bcvData, isFallback: false });
+      return res.send(cache.json);
     }
 
     // 3. Only if there is absolutely NO cache (e.g. server just restarted),
@@ -311,13 +330,14 @@ async function startServer() {
       cache = {
         mainData: data.main,
         bcvData: data.bcv,
-        timestamp: now
+        timestamp: now,
+        json: serializeRates(data.main, data.bcv, data.isFallback)
       };
-      res.json({ main: data.main, bcv: data.bcv, isFallback: data.isFallback });
+      res.send(cache.json);
     } catch (err) {
       console.error("Synchronous rates fetch failed, returning base fallback:", err);
       const fallbackData = getRealisticFallbackData();
-      res.json({ main: fallbackData.main, bcv: fallbackData.bcv, isFallback: true });
+      res.send(serializeRates(fallbackData.main, fallbackData.bcv, true));
     }
   });
 

@@ -9,7 +9,7 @@ interface TopAppBarProps {
   lastFetched: Date | null;
 }
 
-export const TopAppBar: React.FC<TopAppBarProps> = ({ onShare, isFetching, onRefresh, lastFetched }) => {
+export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetching, onRefresh, lastFetched }) => {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -97,4 +97,4 @@ export const TopAppBar: React.FC<TopAppBarProps> = ({ onShare, isFetching, onRef
       </div>
     </motion.header>
   );
-};
+});
