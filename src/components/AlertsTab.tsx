@@ -66,7 +66,7 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
   }, [targetValue, validationError]);
 
   return (
-    <motion.div id="alerts-tab" className="space-y-10" variants={containerVariants} initial="hidden" animate="visible">
+    <motion.div id="alerts-tab" className="space-y-10 sm:space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       <motion.header className="space-y-2" variants={itemVariants}>
         <p className="font-mono text-[11px] text-primary/70 uppercase tracking-[0.25em] font-semibold">Configuración de Avisos</p>
         <h2 className="font-display text-3xl font-bold tracking-tight text-on-surface">Alertas y Notificaciones</h2>

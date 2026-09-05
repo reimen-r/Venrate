@@ -157,7 +157,7 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, rates =
   ];
 
   return (
-    <motion.div id="history-tab" className="space-y-10" variants={containerVariants} initial="hidden" animate="visible">
+    <motion.div id="history-tab" className="space-y-10 sm:space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       <motion.header className="space-y-2" variants={itemVariants}>
         <p className="font-mono text-[11px] text-primary/70 uppercase tracking-[0.25em] font-semibold">Análisis de Datos</p>
         <h2 className="font-display text-3xl font-bold tracking-tight text-on-surface">Historial de Tasas</h2>
@@ -192,7 +192,7 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, rates =
           </div>
         </div>
 
-        <div className="w-full h-64 md:h-80 select-none">
+        <div className="w-full h-56 sm:h-64 md:h-80 select-none">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
               <defs>
@@ -304,9 +304,9 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, rates =
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ type: 'spring', stiffness: 260, damping: 22 }}
                     whileHover={{ scale: 1.005 }}
-                    className="glass-card rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-6"
+                    className="glass-card rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6"
                   >
-                    <div className="flex items-center gap-5">
+                    <div className="flex items-center gap-3 sm:gap-5 flex-wrap">
                       <div className={`p-3 rounded-xl flex flex-col items-center justify-center min-w-[70px] border ${
                         isToday ? 'bg-primary/10 border-primary/20' : 'bg-white/[0.02] border-white/[0.04]'
                       }`}>
@@ -332,7 +332,7 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, rates =
                         </p>
                       </div>
                     </div>
-                    <div className="grid grid-cols-4 gap-4 flex-1 md:max-w-md bg-white/[0.02] md:bg-transparent p-4 md:p-0 rounded-xl">
+                    <div className="grid grid-cols-4 gap-2 sm:gap-4 flex-1 md:max-w-md bg-white/[0.02] md:bg-transparent p-3 sm:p-4 md:p-0 rounded-xl">
                       {(['open', 'high', 'low', 'close'] as const).map(label => (
                         <div key={label} className="flex flex-col">
                           <span className="text-slate-600 text-[9px] uppercase tracking-wider font-mono">{label}</span>

@@ -209,7 +209,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   if (isInitialLoading) {
     return (
       <div className="space-y-6">
-        <div className="hidden md:grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="hidden md:grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           {[1, 2, 3].map(i => <SkeletonCard key={i} />)}
         </div>
         <div className="block md:hidden space-y-4">
@@ -269,7 +269,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
           <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
           <div className="absolute -left-8 -bottom-8 w-36 h-36 rounded-full bg-secondary/8 blur-3xl pointer-events-none" />
 
-          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
               <div className="flex items-center gap-3">
                 <span className="font-mono text-[10px] text-primary/80 uppercase tracking-[0.3em] font-bold bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
@@ -305,7 +305,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.92 }}
                   onClick={() => handleShareRate(heroRate.name, heroRate.rate, heroRate.code)}
-                  className="p-2 rounded-full bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 hover:text-on-surface transition-colors cursor-pointer"
+                  className="p-2.5 touch-min rounded-full bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 hover:text-on-surface transition-colors cursor-pointer"
                 >
                   <Share2 className="w-4 h-4" />
                 </motion.button>
@@ -344,7 +344,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
         </div>
       </motion.div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
         <motion.section variants={itemVariants} className="lg:col-span-3 glass-card rounded-3xl p-6 md:p-8 space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
@@ -472,13 +472,13 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               {fromObj.code === 'VES'
                 ? [500, 1000, 2000, 5000].map(v => (
                     <motion.button key={v} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }} onClick={() => setCalcAmount(v)}
-                      className="px-3 py-1 text-xs font-mono font-bold bg-white/[0.03] hover:bg-primary/20 hover:text-primary/90 rounded-xl border border-white/[0.05] transition-colors text-slate-400 cursor-pointer">
+                      className="px-3 py-1.5 text-xs font-mono font-bold bg-white/[0.03] hover:bg-primary/20 hover:text-primary/90 rounded-xl border border-white/[0.05] transition-colors text-slate-400 cursor-pointer">
                       Bs {v.toLocaleString('es-VE')}
                     </motion.button>
                   ))
                 : [10, 50, 100, 500].map(v => (
                     <motion.button key={v} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }} onClick={() => setCalcAmount(v)}
-                      className="px-3 py-1 text-xs font-mono font-bold bg-white/[0.03] hover:bg-primary/20 hover:text-primary/90 rounded-xl border border-white/[0.05] transition-colors text-slate-400 cursor-pointer">
+                      className="px-3 py-1.5 text-xs font-mono font-bold bg-white/[0.03] hover:bg-primary/20 hover:text-primary/90 rounded-xl border border-white/[0.05] transition-colors text-slate-400 cursor-pointer">
                       {fromObj.code === 'EUR' ? '€' : '$'}{v}
                     </motion.button>
                   ))}
@@ -486,7 +486,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                 whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }}
                 onClick={() => { setShareNote(''); setShowShareModal(true); }}
                 disabled={calcAmount === 0}
-                className="px-3 py-1 text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 rounded-xl border border-primary/15 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                className="px-3.5 py-1.5 text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 rounded-xl border border-primary/15 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 <ImageIcon className="w-3 h-3 inline mr-1" />
                 Compartir
@@ -509,7 +509,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
           </div>
         </motion.section>
 
-        <motion.section variants={itemVariants} className="lg:col-span-2 glass-card rounded-3xl p-6 md:p-8 flex flex-col justify-between space-y-6">
+        <motion.section variants={itemVariants} className="lg:col-span-2 glass-card rounded-3xl p-6 md:p-8 flex flex-col justify-between space-y-4 sm:space-y-6">
           <div className="flex items-center justify-between border-b border-white/[0.04] pb-4">
             <div className="flex bg-white/[0.03] rounded-xl p-1 gap-1">
               {(['spread', 'forecast'] as const).map((tab) => (

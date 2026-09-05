@@ -19,7 +19,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(({ activeTab
   ];
 
   return (
-    <nav className="fixed bottom-0 w-full z-50 pb-[max(env(safe-area-inset-bottom,8px),8px)] px-4">
+    <nav className="fixed bottom-0 w-full z-50 pb-safe px-4">
       <div className="max-w-md mx-auto glass-strong rounded-3xl p-1.5 flex justify-around items-center">
         {navItems.map((item) => {
           const IconComponent = item.icon;

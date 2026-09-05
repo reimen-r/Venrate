@@ -50,18 +50,19 @@ export const CurrencySelect: React.FC<CurrencySelectProps> = ({
     <Listbox value={value} onChange={onChange}>
       <div className="relative">
         <Listbox.Button
-          className={`flex items-center gap-2 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-1.5 text-xs font-semibold outline-none cursor-pointer hover:border-primary/30 transition-all ${
+          className={`flex items-center gap-2 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2 text-xs font-semibold outline-none cursor-pointer hover:border-primary/30 transition-all ${
             accent === 'secondary' ? 'text-secondary' : 'text-slate-300'
           }`}
         >
           {selected && <CurrencyIcon id={selected.id} />}
-          <span className="whitespace-nowrap">{selected?.name}</span>
+          <span className="sm:hidden whitespace-nowrap font-bold">{selected?.code}</span>
+          <span className="hidden sm:inline whitespace-nowrap">{selected?.name}</span>
           <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
         </Listbox.Button>
 
         <Listbox.Options
           transition
-          className="absolute z-30 mt-2 w-full min-w-[180px] bg-[#12152a]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl py-1.5 shadow-2xl overflow-hidden origin-top transition duration-200 ease-out data-[closed]:scale-95 data-[closed]:opacity-0"
+          className="absolute z-30 right-0 mt-2 w-full min-w-[180px] max-w-[80vw] bg-[#12152a]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl py-1.5 shadow-2xl overflow-hidden origin-top transition duration-200 ease-out data-[closed]:scale-95 data-[closed]:opacity-0"
         >
           {options.map(opt => {
             const isSelected = opt.id === selected?.id;

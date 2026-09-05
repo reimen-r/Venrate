@@ -21,6 +21,9 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
   const formattedTime = lastFetched
     ? lastFetched.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '—';
+  const formattedTimeShort = lastFetched
+    ? lastFetched.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '—';
 
   return (
     <motion.header
@@ -29,7 +32,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
         scrolled
           ? 'glass-strong border-b border-white/[0.04] shadow-[0_4px_24px_rgba(0,0,0,0.2)]'
           : 'bg-transparent border-transparent'
-      }`}
+      } pt-safe`}
     >
       <div className="flex justify-between items-center px-5 h-16 w-full max-w-7xl mx-auto">
         <div className="flex items-center gap-3">
@@ -54,12 +57,15 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
               Venrate
             </h1>
             <div className="flex items-center gap-1.5">
-              <span className="relative flex h-1.5 w-1.5">
+              <span className="relative flex h-1.5 w-1.5 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
               </span>
-              <span className="font-mono text-[9px] text-primary/90/80 uppercase tracking-widest font-semibold leading-none mt-px">
+              <span className="hidden sm:inline font-mono text-[9px] text-primary/90 uppercase tracking-widest font-semibold leading-none mt-px whitespace-nowrap">
                 EN VIVO · {formattedTime}
+              </span>
+              <span className="sm:hidden font-mono text-[9px] text-primary/90 uppercase tracking-widest font-semibold leading-none mt-px whitespace-nowrap">
+                EN VIVO · {formattedTimeShort}
               </span>
             </div>
           </div>

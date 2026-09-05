@@ -31,7 +31,7 @@ const cardRef = React.forwardRef<HTMLDivElement, ShareableConversionCardProps>(
       <div
         ref={ref}
         style={{ background: '#0a0d1a' }}
-        className="relative overflow-hidden rounded-3xl w-[320px] p-6 font-sans text-[#eaecfa]"
+        className="relative overflow-hidden rounded-3xl w-full max-w-sm p-4 sm:p-6 font-sans text-[#eaecfa]"
       >
         <div className="pointer-events-none absolute -right-16 -top-16 w-48 h-48 rounded-full bg-[#22d3ee]/10 blur-3xl" />
         <div className="pointer-events-none absolute -left-16 -bottom-16 w-40 h-40 rounded-full bg-[#8b5cf6]/10 blur-3xl" />

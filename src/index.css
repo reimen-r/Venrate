@@ -351,11 +351,41 @@ html.light .glass-card:hover {
 }
 
 /* ────────────────────────────────────
-   Utilities
+   Safe area insets (notched devices)
+   ──────────────────────────────────── */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 8px), 8px);
+}
+
+/* ────────────────────────────────────
+   Touch targets on mobile
+   ──────────────────────────────────── */
+@media (max-width: 640px) {
+  .touch-min {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+/* ────────────────────────────────────
+   Utilities (enhanced)
    ──────────────────────────────────── */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 @media (max-width: 768px) {
   .aurora-orb { filter: blur(60px); }
+}
+
+@media (max-width: 640px) {
+  .aurora-orb { filter: blur(40px); }
 }

@@ -293,7 +293,7 @@ export default function App() {
   }, [rates, isEqualizedToBcv]);
 
   return (
-    <div className="min-h-screen bg-background text-on-surface transition-colors pb-28 relative">
+    <div className="min-h-screen bg-background text-on-surface transition-colors pb-[calc(7rem+env(safe-area-inset-bottom,0px))] relative">
       <Background />
 
       <TopAppBar onShare={handleShareApp} isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched} />
@@ -302,7 +302,7 @@ export default function App() {
         {isOffline && (
           <motion.div
             initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
-            className="fixed top-16 left-0 right-0 z-40"
+            className="fixed top-[calc(4rem+env(safe-area-inset-top,0px))] left-0 right-0 z-40"
           >
             <div className="mx-auto max-w-7xl px-5 py-2 flex items-center justify-center gap-2 bg-warning/10 border-b border-warning/20 backdrop-blur-xl">
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" style={{ boxShadow: '0 0 10px rgba(251,191,36,0.5)' }} />
@@ -312,7 +312,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <main className="pt-24 px-5 w-full max-w-7xl mx-auto min-h-[calc(100vh-16rem)]">
+      <main className="pt-[calc(6rem+env(safe-area-inset-top,0px))] px-4 sm:px-5 w-full max-w-7xl mx-auto min-h-[calc(100vh-16rem)]">
         <AnimatePresence mode="wait">
           <Suspense fallback={<LoadingFallback />}>
             <motion.div key={activeTab} {...pageTransition}>
@@ -352,7 +352,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1, transition: { type: 'spring', stiffness: 400, damping: 25, mass: 0.6 } }}
             exit={{ opacity: 0, y: 20, scale: 0.92, transition: { duration: 0.2 } }}
             onClick={() => setToast(prev => ({ ...prev, visible: false }))}
-            className={`fixed bottom-28 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-4 rounded-2xl border cursor-pointer select-none max-w-md w-[calc(100%-2rem)] backdrop-blur-xl relative overflow-hidden ${
+            className={`fixed bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-4 rounded-2xl border cursor-pointer select-none max-w-md w-[calc(100%-2rem)] backdrop-blur-xl relative overflow-hidden ${
               toast.type === 'success' ? 'glass-strong border-success/25 text-success shadow-[0_0_24px_rgba(52,211,153,0.1)]' :
               toast.type === 'error' ? 'glass-strong border-tertiary/25 text-tertiary shadow-[0_0_24px_rgba(236,72,153,0.1)]' :
               toast.type === 'alert_triggered' ? 'glass-strong border-tertiary/30 text-tertiary shadow-[0_0_32px_rgba(236,72,153,0.2)]' :
