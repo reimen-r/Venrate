@@ -22,7 +22,7 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 ## Architecture
 - **Backend**: Express serves SPA from `dist/` + `/api/rates` endpoint. 5-min in-memory cache (`CACHE_TTL = 300000`), 30 req/min rate limit, SWR (stale-while-revalidate) cache refresh + background pre-warm on startup. Helmet has CSP and COEP disabled. Static assets: `/assets` cached 1y immutable, `sw.js` + `index.html` no-cache.
 - **`/api/rates`**: responds with the pre-serialized `cache.json` string via `res.send()` (never `res.json()` on the hot path) + `Cache-Control: public, max-age=30, stale-while-revalidate=300`. Keep the `Content-Type: application/json` header set once.
-- **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets + NetworkFirst for `/api/` + CacheFirst for Google Fonts (`google-fonts`, 1y)
+- **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets + NetworkFirst for `/api/` + CacheFirst for Google Fonts (`google-fonts`, 1y). The manifest is the static hand-edited `public/manifest.json` (`manifest: false` in VitePWA) — edit the file directly, not the Vite config.
 - **Code Splitting**: `React.lazy()` for all tabs. Named exports require the `.then(m => ({ default: m.X }))` wrapper. The `DashboardTab` chunk is `modulepreload`'d in `index.html` via the `preloadDashboardChunk` Vite plugin (initial tab paints without a Suspense flash). After the initial load, `App.tsx` prefetches the History/Alerts/Settings chunks (~2s idle) so tab switches are instant.
 - **Error Boundary**: `react-error-boundary` wraps `<App />` in `main.tsx`
 - **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/notifications.ts` (native browser notifications), `src/lib/analytics.ts` (PostHog, lazily loaded — see below), `src/constants.ts`, `src/types.ts`
@@ -52,6 +52,16 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 - **Dark/light**: `html.dark` (default) / `html.light` toggle via `App.tsx`. CSS token overrides in `html.light { … }` block.
 - **Reduced motion**: `@media (prefers-reduced-motion: reduce)` disables all animations + hides aurora orbs.
 - **Scrollbars are hidden globally** (`scrollbar-width: none` + `*::-webkit-scrollbar { display: none }` in `index.css`). Don't reintroduce a styled scrollbar; page and containers still scroll normally. `.no-scrollbar` utility exists for internal containers.
+
+## Mobile & Responsive (Aurora Night on small screens) — hard-earned
+- **Safe areas**: `.pt-safe` / `.pb-safe` utilities in `index.css` wrap `env(safe-area-inset-*)`. All fixed chrome must account for the notch: TopAppBar is `pt-safe`; `main` uses `pt-[calc(6rem+env(safe-area-inset-top,0px))]`; BottomNavBar is `pb-safe`; the toast, offline banner, and root `pb-[calc(7rem+env(safe-area-inset-bottom,0px))]` all use `calc()` + env. Any new fixed/overlay element needs the same treatment.
+- **TopAppBar live time**: below `sm` only the compact form (`EN VIVO · HH:MM`, no seconds) renders — the full `HH:MM:SS PM` string wrapped to two lines at 375px. Both variants exist as sibling spans toggled with `hidden sm:inline` / `sm:hidden`.
+- **CurrencySelect on mobile**: the button shows only the currency code under `sm` (full names like "USD BCV (Oficial)" squeeze the row); `Listbox.Options` is `right-0` + `max-w-[80vw]` so the dropdown can't overflow the screen edge.
+- **Touch**: `.touch-min` (44×44 min) applies under 640px; buttons globally get `touch-action: manipulation` (kills the 300ms tap delay).
+- **Never fix px widths on the share card**: `ShareableConversionCard` is `w-full max-w-sm` — a fixed `w-[320px]` overflowed 320–375px screens.
+- **Dashboard grids**: the calculator/analysis pair is `grid-cols-1 sm:grid-cols-2 lg:grid-cols-5` with `lg:col-span-3` / `lg:col-span-2` children — keep the col-spans in sync with the parent. The hero rate card stays single-column until `lg` (`text-7xl` doesn't fit two columns at md).
+- **Orientation**: `public/manifest.json` is `"orientation": "any"` (was `portrait`; locked rotation hurt landscape tablets).
+- **Verification**: no test framework — check layouts at 321–375px and assert no horizontal scroll programmatically (`document.documentElement.scrollWidth === window.innerWidth`). The dev server binds `0.0.0.0`, so `PORT=3001 npm run dev` is testable from a phone on the LAN.
 
 ## Animation Conventions
 - Page transitions: `AnimatePresence mode="wait"` in `App.tsx`, keyed on `activeTab`. Fade + slide + scale (enter 0.2s, exit 0.15s).
@@ -102,6 +112,10 @@ const DashboardTab = lazy(() => import('./components/DashboardTab').then(m => ({
 
 ### Light Mode
 Never use hardcoded `text-white` or `text-[#eaecfa]`. Use `text-on-surface`. Never use `text-cyan-400`/`text-violet-400`/etc — use `text-primary`/`text-secondary` tokens so they adapt to light mode.
+
+### Environment Keys & Dead Dependencies
+- Only three env vars are actually read: `VITE_POSTHOG_KEY` (`src/lib/analytics.ts`), `PORT` and `NODE_ENV` (`server.ts`). `vite.config.ts` also honors `DISABLE_HMR=true`.
+- `.env.example`'s `GEMINI_API_KEY` / `APP_URL` are dead AI-Studio template leftovers. `@google/genai` and `sharp` are installed but referenced nowhere in the source — don't assume a Gemini integration exists or try to "wire it up".
 
 ### Package Manager
 - Use **npm only**. `bun.lock` is gitignored. Railway detects `bun.lock` and fails.
