@@ -12,10 +12,12 @@
 | Command | Purpose |
 |---------|---------|
 | `npm run dev` | Dev server (tsx server.ts → Express + Vite middleware) |
-| `npm run build` | Vite build + esbuild server.ts → dist/ |
-| `npm run start` | Production server (node dist/server.cjs) |
+| `npm run build` | Full local build: vite + `bundle:function` + esbuild server.ts → dist/ |
+| `npm run build:vercel` | What Vercel runs: vite build + serverless bundle only (NO `dist/server.cjs` — see Architecture) |
+| `npm run bundle:function` | esbuild-bundles `shared/vercel-handler.ts` → `api/rates.js` (tracked in git) |
+| `npm run start` | Production smoke test (node dist/server.cjs) — local only |
 | `npm run lint` | TS type check (tsc --noEmit) |
-| `npm run clean` | Remove `dist/` + `server.js` (Unix only — uses `rm -rf`; on Windows run `Remove-Item -Recurse -Force dist, server.js`) |
+| `npm run clean` | Remove `dist/` + `server.js` only — never delete `api/rates.js` (tracked artifact) |
 
 Always verify changes with `npm run lint && npm run build`. No test framework exists.
 
@@ -23,14 +25,14 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 - **Dual runtime**: `shared/rates.ts` holds ALL rate-fetching logic (sources, plausibility, serialization) and is imported by BOTH `server.ts` (Express dev local) and `shared/vercel-handler.ts` (Vercel serverless). Never fork the logic — change it only in `shared/rates.ts`.
 - **Vercel**: static SPA from CDN via `vercel.json` (`vite build` → `dist/`); `/api/rates` is a Node serverless function sourced from `shared/vercel-handler.ts` — the buildCommand esbuild-bundles it to `api/rates.js` (ESM, `--packages=external`; Vercel can only route `/api/*` to `.js`/`.ts` files, `.cjs` is NOT detected). `api/rates.js` is tracked in git (Vercel detects functions from the pre-build tree, so git deploys need it present; the buildCommand esbuild-bundles a fresh copy from `shared/vercel-handler.ts` on every deploy, so the committed artifact can't go stale) — never edit `api/rates.js` directly, edit `shared/vercel-handler.ts`. Cache headers: `/assets/*` 1y immutable, `sw.js` no-cache + security headers. **There is NO SPA fallback rewrite on purpose** (no client router exists, tabs are state) — don't add a catch-all `/(.*) → /index.html` rewrite: it turns missing assets into 200 HTML (soft-404), which breaks stale-SW chunk loads. Navigation offline is covered by the SW's `NavigationRoute`. Also never bundle `dist/server.cjs` into the Vercel build (`build:vercel` skips it) — `dist/` is the public CDN dir and the bundle + sourcemap leak the full server source. Hobby crons are 1x/day — real keep-warm is the GitHub Action `.github/workflows/keep-warm.yml` (pings `/api/rates` every 5 min; needs `WARM_URL` secret).
 - **Express (dev local only)**: serves SPA from `dist/` + `/api/rates` endpoint. 5-min in-memory cache (`CACHE_TTL = 300000`), 30 req/min rate limit, SWR (stale-while-revalidate) cache refresh + background pre-warm on startup. Helmet has CSP and COEP disabled. Static assets: `/assets` cached 1y immutable, `sw.js` + `index.html` no-cache.
-- **`/api/rates`**: responds with the pre-serialized `cache.json` string via `res.send()` (never `res.json()` on the hot path) + `Cache-Control: public, max-age=30, stale-while-revalidate=300`. Keep the `Content-Type: application/json` header set once.
+- **`/api/rates`**: GET/HEAD only. Responds with the pre-serialized `cache.json` string via `res.send()` (never `res.json()` on the hot path) + `Cache-Control: public, max-age=30, s-maxage=300, stale-while-revalidate=600` (single send site in `resolveJson()`). HEAD returns 200 + headers, no body — monitoring tools (UptimeRobot, `curl -I`) otherwise report the API as down. The edge honors `s-maxage` 5 min and revalidates in background; Vercel strips `s-maxage`/`stale-while-revalidate` from the response the browser sees (verify edge caching via `x-vercel-cache: HIT` + growing `age`, not via the public header).
 - **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets + NetworkFirst for `/api/` + CacheFirst for Google Fonts (`google-fonts`, 1y). The manifest is the static hand-edited `public/manifest.json` (`manifest: false` in VitePWA) — edit the file directly, not the Vite config.
 - **Code Splitting**: `React.lazy()` for all tabs. Named exports require the `.then(m => ({ default: m.X }))` wrapper. The `DashboardTab` chunk is `modulepreload`'d in `index.html` via the `preloadDashboardChunk` Vite plugin (initial tab paints without a Suspense flash). After the initial load, `App.tsx` prefetches the History/Alerts/Settings chunks (~2s idle) so tab switches are instant.
 - **Error Boundary**: `react-error-boundary` wraps `<App />` in `main.tsx`
 - **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/notifications.ts` (native browser notifications), `src/lib/analytics.ts` (PostHog, lazily loaded — see below), `src/constants.ts`, `src/types.ts`
 
 ## Performance & Bundling
-- **PostHog must stay lazy**: `analytics.ts` dynamic-imports `posthog-js` inside a `requestIdleCallback` (fallback `setTimeout` 3s). A static top-level import pulls ~85 kB gz into the critical path — don't revert it. Only initializes if `VITE_POSTHOG_KEY` is set.
+- **PostHog must stay lazy**: `analytics.ts` dynamic-imports `posthog-js` inside a `requestIdleCallback` (fallback `setTimeout` 3s). A static top-level import pulls ~85 kB gz into the critical path — don't revert it. Only initializes if `VITE_POSTHOG_KEY` is set, and when the key is absent Vite **tree-shakes PostHog entirely** (0 refs, no lazy chunk in the local build) — don't panic when you can't find the posthog chunk in `dist/assets/`.
 - **Google Fonts load via `<link rel="stylesheet">` in `index.html`** (with preconnect), NOT via CSS `@import`. The old `@import` in `index.css` was render-blocking (fonts fetched only after the CSS parse).
 - **`build.target: 'esnext'`** in `vite.config.ts` — assumes modern browsers; don't lower it without a reason.
 
@@ -42,7 +44,7 @@ Always verify changes with `npm run lint && npm run build`. No test framework ex
 - When changing rate sources, keep er-api first and never let scraped values override valid er-api data.
 - **Every outbound fetch** (all 4: er-api USD/EUR, usdt.com.ve, monitordedivisavenezuela.com) must carry `signal: AbortSignal.timeout(6000)` and `redirect: 'error'` — copy this pattern for any new fetch source. These were added after an audit flagged a missing timeout (hung upstream wedges the refresh ~5 min) and redirect-following (SSRF class).
 - **Both scrapers MUST hit the `www.` host** (`https://www.usdt.com.ve`, `https://www.monitordedivisavenezuela.com`). The apex domains send 307/308 → `www.` which trips `redirect: 'error'` — when the scrapes fail, the UI silently shows margin-computed P2P/parallel (`bcvUsd * 1.1911` / `* 1.1769`) instead of real data (this shipped as "stale Binance P2P"). Symptom to watch: no "Successfully scraped" log line in deploy logs.
-- **`trust proxy` only matters on Express** (server.ts:11, dev local behind LAN proxies). It keys the 30 req/min rate limiter on the real client IP instead of a proxy IP; harmless locally, part of the legacy Railway setup kept for dev parity. The Vercel function has no per-IP rate limiting — Vercel's edge absorbs DDoS; don't try to port express-rate-limit there (it's per-instance and useless serverless).
+- **`trust proxy` only matters on Express** (server.ts:52, dev local behind LAN proxies). It keys the 30 req/min rate limiter on the real client IP instead of a proxy IP; harmless locally, part of the legacy Railway setup kept for dev parity. The Vercel function has no per-IP rate limiting — Vercel's edge absorbs DDoS; don't try to port express-rate-limit there (it's per-instance and useless serverless).
 
 ## Design System (Aurora Night)
 - **Theme tokens** use Tailwind 4 `@theme` CSS variables. Always use semantic classes:
@@ -124,9 +126,9 @@ Never use hardcoded `text-white` or `text-[#eaecfa]`. Use `text-on-surface`. Nev
 - Use **npm only**. `bun.lock` is gitignored — Vercel auto-detects it and would switch the package manager.
 
 ### Vercel Deploy
-- First deploy: `vercel --prod` (link the project when prompted). Set `VITE_POSTHOG_KEY` in Project Settings > Environment Variables.
-- SPA + static config in `vercel.json` (`framework: vite`). Function source: `shared/vercel-handler.ts` → bundled to `api/rates.js` by the buildCommand.
-- Keep-warm action needs the `WARM_URL` secret (full `/api/rates` URL).
+- GitHub auto-deploys on push to main (project linked: `venrate` in `reimen-rs-projects`). First deploy: `vercel --prod`. Set `VITE_POSTHOG_KEY` in Project Settings > Environment Variables (needs a redeploy after changing).
+- Function source: `shared/vercel-handler.ts` → bundled to `api/rates.js` by the buildCommand (`npm run build:vercel`).
+- Keep-warm action needs the `WARM_URL` secret (full `/api/rates` URL). GitHub scheduled runs can lag ~1h after adding a workflow / sometimes get skipped — verify with a manual `gh workflow run keep-warm.yml`, not just by waiting for `schedule` events.
 
 ### No Test Framework
 Verify changes with `npm run lint && npm run build` then manual browser check.
