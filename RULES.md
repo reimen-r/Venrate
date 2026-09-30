@@ -10,7 +10,7 @@ Reglas no negociables del proyecto. Cada regla indica **por qué** existe y **qu
 ## 1. Seguridad 🔴
 
 ### 1.1 `app.set('trust proxy', 1)` es intocable
-`server.ts:11`. Sin esto, `express-rate-limit` ve la IP del proxy de Railway para **todos** los usuarios → un solo bucket compartido. Un atacante agota las 30 req/min y hace DoS del feed `/api/rates` a todo el mundo. Finding de seguridad confirmado.
+`server.ts:11`, **solo en el Express de dev local**. Sin esto, `express-rate-limit` ve la IP del proxy de la LAN para **todos** los usuarios de la red → un solo bucket compartido. En la función Vercel no hay rate limit por IP (per-instancia, inútil); el edge de Vercel absorbe DDoS.
 
 ### 1.2 Todo fetch externo necesita `AbortSignal.timeout(6000)` **y** `redirect: 'error'`
 Aplica a los 4 fetches actuales (er-api USD, er-api EUR, usdt.com.ve, monitordedivisavenezuela) y a cualquier fuente futura.
@@ -142,7 +142,7 @@ npm run lint && npm run build
 No hay framework de tests. `npm run lint` es `tsc --noEmit`.
 
 ### 7.2 Solo npm
-`bun.lock` está gitignored. Railway detecta `bun.lock` y falla el build. No cambiar el package manager.
+`bun.lock` está gitignored. Vercel detecta `bun.lock` y cambiaría el package manager. No cambiar el package manager.
 
 ### 7.3 No commitear sin que lo pidan explícitamente
 Revisar `git status`, `git diff`, `git log --oneline -10` antes de cada commit. Solo stagear lo intencional.

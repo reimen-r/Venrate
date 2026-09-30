@@ -9,7 +9,7 @@ Monitor de Divisas Venezolano — BCV, Euro & Binance P2P en tiempo real
 | **Versión del documento** | 1.0 |
 | **Versión de la app** | v4.2.0 |
 | **Estado** | En producción |
-| **Deploy** | https://venrate-production.up.railway.app |
+| **Deploy** | https://venrate-steel.vercel.app |
 | **Última actualización** | 2026-09-25 |
 
 ---
@@ -138,7 +138,7 @@ El producto resuelve el problema de la **fragmentación de la información cambi
 | **Bundle** | PostHog **siempre lazy** (`requestIdleCallback`, fallback 3 s) — un import estático agrega ~85 kB gz al camino crítico. |
 | **Red** | Tasa servida con `Cache-Control: public, max-age=30, stale-while-revalidate=300`. Respuesta pre-serializada (sin `JSON.stringify` por request). |
 | **Disponibilidad** | Servidor aguanta caídas de las fuentes externas con fallback realista + SWR. |
-| **Seguridad** | Rate limit 30 req/min por IP (`trust proxy` imprescindible en Railway), timeouts de 6 s en todos los fetches, `redirect: 'error'`, Helmet. |
+| **Seguridad** | Timeouts de 6 s en todos los fetches, `redirect: 'error'`, headers de seguridad en `vercel.json` (nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy) y rate limit en el Express de dev. |
 | **Accesibilidad** | `prefers-reduced-motion: reduce` desactiva animaciones y orbes aurora. `aria-label` en botones de icono. Toast con `role="alert" aria-live="polite"`. |
 | **Responsive** | Sin scroll horizontal a 321–375px; safe areas (notch) en todo el chrome fijo; targets táctiles ≥ 44×44px. |
 | **Compatibilidad** | `build.target: 'esnext'` (navegadores modernos). |
@@ -212,4 +212,4 @@ El producto resuelve el problema de la **fragmentación de la información cambi
 | PWA | vite-plugin-pwa + Workbox |
 | Analítica | PostHog (lazy) |
 | Seguridad | Helmet + express-rate-limit |
-| Deploy | Railway (auto-deploy en push a `main`) |
+| Deploy | Vercel (CDN estática + serverless `/api/rates`; keep-warm por GitHub Action) |

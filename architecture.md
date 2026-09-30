@@ -53,7 +53,7 @@ Documento de arquitectura de **Venrate**, monitor de divisas venezolano (React 1
 
 ```
 Venrate/
-├── server.ts            # Express: API + serving estático (dev local + respaldo Railway)
+├── server.ts            # Express: API + serving estático (dev local únicamente)
 ├── api/
 │   └── rates.js         # Bundle esbuild de shared/vercel-handler.ts (gitignored, generado en build)
 ├── shared/
@@ -97,13 +97,13 @@ Toda la lógica de fetching de tasas vive en `shared/rates.ts` y la consumen **d
 
 | Runtime | Archivo | Cuándo se usa |
 |---------|---------|---------------|
-| Express | `server.ts` | Dev local (`npm run dev`) + respaldo Railway |
+| Express | `server.ts` | Dev local (`npm run dev`); `npm start` = smoke test en prod |
 | Vercel Node serverless | `shared/vercel-handler.ts` → bundle esbuild a `api/rates.js` (ESM, `--packages=external`) | Producción (`https://venrate-steel.vercel.app`) |
 
 En Vercel la SPA es estática vía CDN; `/api/rates` es una función con cache en scope de módulo (por instancia caliente). Refresh en background vía `waitUntil` (`@vercel/functions`); el header `x-vercel-cron` refresca sincrónicamente. El keep-warm real es el GitHub Action `keep-warm.yml` (cron Hobby de Vercel = 1x/día). Headers de seguridad y cache-headers estáticos viven en `vercel.json`; sin rate-limit por IP en serverless (per-instancia, inútil — el edge de Vercel absorbe DDoS). El bundle va a `api/rates.js` porque Vercel no detecta `.cjs` como función; nunca editar `api/rates.js` directamente.
 
-### 4.1 Inicio (server.ts, dev/respaldo)
-1. `app.set('trust proxy', 1)` — **crítico en Railway**: sin esto el rate limiter colapsa a todos los usuarios en un bucket por la IP del proxy de Railway (DoS). Nunca remover en Express. (No aplica en la función Vercel.)
+### 4.1 Inicio (server.ts, dev local)
+1. `app.set('trust proxy', 1)` — keys el rate limiter en la IP real del cliente tras proxies de red (LAN). Legacy de Railway, se mantiene por paridad de dev. (No aplica en la función Vercel.)
 2. `compression()` + `helmet()` con `contentSecurityPolicy: false` y `crossOriginEmbedderPolicy: false` (necesario para cargar fuentes/scripts externos y Web Share).
 3. Rate limiter: 30 req/min por IP solo en `/api/`.
 4. **Pre-warm**: `updateRatesInBackground()` al arrancar para que la primera request tenga cache.
@@ -270,21 +270,21 @@ Un solo componente raíz concentra estado y efectos:
 
 ---
 
-## 9. Despliegue (Vercel primario, Railway respaldo)
+## 9. Despliegue (Vercel)
 
-**Vercel (primario)** — `vercel.json` define todo:
-- `framework: vite`, build `vite build` → `dist/`, SPA servida por CDN con rewrite fallback a `index.html`.
-- Serverless function: source `shared/vercel-handler.ts`, bundlerada por esbuild a `api/rates.js` (ESM, `--packages=external`) en el buildCommand (`npm run build:vercel`).
+**Producción** — https://venrate-steel.vercel.app; auto-deploy en push a `main` (GitHub integration). `vercel.json` define todo:
+- `framework: vite`, build `vite build` (`npm run build:vercel`) → `dist/` servido por CDN. **Sin rewrite catch-all**: no hay router cliente (tabs = estado); el SW cubre navegación offline con `NavigationRoute(index.html)`. Assets inexistentes 404 real sería el resultado correcto (en Express era `fallthrough:false`).
+- Serverless function: source `shared/vercel-handler.ts`, bundlerada por esbuild a `api/rates.js` (ESM, `--packages=external`) en el buildCommand; committeada porque la detección de funciones es pre-build. Nunca bunderar `dist/server.cjs` al deploy (leaks el source full del server vía sourcemap).
 - Headers estáticos: `/assets/*` 1y immutable, `sw.js` no-cache, `manifest.json` no-cache, security headers globales (nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy).
-- Cron nativo 1x/día (`0 9 * * *`, límite del plan Hobby); el keep-warm real es el GitHub Action `.github/workflows/keep-warm.yml` (cada 5 min, necesita secreto `WARM_URL`).
-- Env var: `VITE_POSTHOG_KEY` en Project Settings (build). Primer deploy: `vercel --prod`.
+- Cron nativo 1x/día (`0 9 * * *`, límite del plan Hobby); el keep-warm real es el GitHub Action `.github/workflows/keep-warm.yml` (cada 5 min, secreto `WARM_URL`).
+- Env var: `VITE_POSTHOG_KEY` (Production, visibilidad "config"). Redeploy necesario tras cambiarla.
+- Rollback: `vercel rollback` o redeploy del commit anterior.
 
-**Railway (respaldo)** — sigue vivo con `server.ts`:
-- Auto-deploy en push a `main` (si el servicio está conectado); CLI: `railway up --detach --service venrate` (el activo es `venrate`, no `Venrate`).
-- Comandos de CI local: `npm run lint` (`tsc --noEmit`) → `npm run build` (vite + esbuild server).
-- `npm start` ejecuta `node dist/server.cjs`.
-- `PORT`: `parseInt(process.env.PORT || '3000', 10)`; bind `0.0.0.0`.
-- **Package manager**: solo npm. `bun.lock` está gitignored (Railway lo detecta y falla).
+**Local** (paridad, ya sin Railway):
+- Comandos de CI local: `npm run lint` (`tsc --noEmit`) → `npm run build` (vite + bundle función + esbuild server).
+- `npm start` ejecuta `node dist/server.cjs` (smoke test local).
+- `PORT`: `parseInt(process.env.PORT || '3000', 10)`; bind `0.0.0.0` (LAN testable).
+- **Package manager**: solo npm. `bun.lock` está gitignored (Vercel lo detecta y cambiaría el package manager).
 - **Windows**: `npm run clean` usa `rm -rf` (Unix only) — en PowerShell: `Remove-Item -Recurse -Force dist`.
 
 ---

@@ -1,5 +1,5 @@
-// Shared rate-fetching logic used by both server.ts (dev/Railway) and
-// api/rates.ts (Vercel serverless). Keep in sync: any change here applies to
+// Shared rate-fetching logic used by both server.ts (dev local) and
+// shared/vercel-handler.ts (Vercel serverless). Keep in sync: any change here applies to
 // both runtimes.
 
 export interface RateEntry {

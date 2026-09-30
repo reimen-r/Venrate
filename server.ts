@@ -48,7 +48,7 @@ async function updateRatesInBackground() {
 
 async function startServer() {
   const app = express();
-  // Trust Railway's edge proxy so req.ip reflects the real client IP (per-user rate limit)
+  // Trust reverse proxies (dev behind LAN proxies / legacy deployments) so req.ip reflects the real client IP (per-user rate limit)
   app.set('trust proxy', 1);
   app.use(compression());
 

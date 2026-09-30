@@ -8,7 +8,7 @@ Contexto durable: por qué el código es como es, qué decisiones se tomaron, qu
 
 ## 1. Identidad del producto
 
-- **Venrate** — monitor de tasas de cambio到一起. App PWA en español venezolano. Deploy: https://venrate-production.up.railway.app
+- **Venrate** — monitor de tasas de cambio到一起. App PWA en español venezolano. Deploy: https://venrate-steel.vercel.app
 - Versión mostrada en UI: **v4.2.0** (SettingsTab). `package.json` sigue en `0.0.0` — la versión de UI es la que importa para el usuario.
 - Nombre de paquete interno: `react-example` (residuo del template original). No afecta nada, pero confunde.
 - Existe también una marca/versión "Enterprise Edition" hardcodeada en el footer de Ajustes (texto decorativo, no es un plan real).
@@ -78,21 +78,20 @@ Cada regla de `RULES.md` nace de un fallo real. No revertirlas sin entender el c
 | **Pre-serializar el JSON de la respuesta** | `res.json(cache)` | `res.json` re-serializa en cada request. El hot path envía una string ya construida. |
 | **Sin CSP en Helmet** | CSP completo | Rompería las fuentes y scripts externos y el Web Share. Aceptado como riesgo consciente; revisar si el superficie de XSS crece. |
 | **Notificaciones del navegador, no push remoto** | Web Push + VAPID | Cero infraestructura (claves, servicio, permisos). El coste: **las alertas no llegan con la app cerrada**. Es el gap funcional más grande del producto. |
-| **Un solo servidor Express** | Separar API y static hosting | Railway ya escala el servicio; un split solo añade config. |
+| **Deploy estático + 1 serverless function** | Expresar el backend como multi-endpoint o framework | El 100% del dato es `/api/rates`; en Vercel la CDN sirve la SPA y el edge cachea la respuesta. |
 
 ---
 
 ## 6. Trampas del entorno
 
 - **No hay framework de tests.** `npm run lint` = `tsc --noEmit`. La verificación es manual: `npm run lint && npm run build` + abrir el navegador.
-- **Solo npm.** `bun.lock` está gitignored a propósito: Railway lo detecta y falla el build.
+- **Solo npm.** `bun.lock` está gitignored a propósito: Vercel lo detecta y cambiaría el package manager.
 - **Windows**: `npm run clean` usa `rm -rf`. En PowerShell: `Remove-Item -Recurse -Force dist`.
 - **Los archivos `.zip` en el repo rompen** las herramientas de glob/grep del entorno. Borrar los que aparezcan.
-- **Railway tiene dos servicios**: `venrate` y `Venrate`. El activo para CLI es `venrate`. El auto-deploy por push a `main` es el camino normal.
 - **`DISABLE_HMR=true`** desactiva el HMR de Vite (útil si el watcher entra en loop en algunos sistemas).
 - **`PORT`** se parsea con `parseInt(process.env.PORT || '3000', 10)` y el server bindea `0.0.0.0` → se puede probar desde un teléfono en la LAN con `PORT=3001 npm run dev`.
 - **PostHog** solo se inicializa si `VITE_POSTHOG_KEY` está definida. Sin la key, el import no ocurre — se puede verificar en el Network tab que no hay request a posthog.
-- **Vercel/Netlify no son targets**: el build es Vite + esbuild del server a `dist/server.cjs`. Railway es el deploy real.
+- **Deploy = Vercel** (SPA en CDN + `api/rates.js` serverless; source en `shared/vercel-handler.ts`). Railway eliminado — `server.ts` queda solo para dev local.
 
 ---
 
@@ -144,7 +143,7 @@ Todos estos están en `TASK.md` como T-2 a T-7. La decisión de producto para ca
 
 ## 11. Estado de git / flujo de trabajo
 
-- Rama principal: `main`. Auto-deploy a Railway en cada push.
+- Rama principal: `main`. Auto-deploy a Vercel en cada push.
 - Estilo de commits observed: `tipo(ámbito): descripción` en inglés convencional (`feat`, `fix`, `perf`, `docs`, `refactor`), con los mensajes de `docs` en español.
 - Serie reciente de commits = trabajo de pulido móvil y performance (safe areas, code splitting, PostHog lazy, timeouts, rate limit). El proyecto está en una fase de **endurecimiento sobre features ya construidas**, no de nuevas features.
 - `git log` es la mejor fuente para el "por qué" reciente cuando una decisión de código no está documentada aquí.

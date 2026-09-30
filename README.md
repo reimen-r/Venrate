@@ -137,7 +137,7 @@ El endpoint `/api/rates` usa una cadena de respaldo de múltiples capas:
 
 ```
 Venrate/
-├── server.ts              # Servidor Express (dev local + respaldo Railway)
+├── server.ts              # Servidor Express (dev local: tsx + vite middleware)
 ├── api/
 │   └── rates.js           # Serverless function /api/rates (bundle generado por esbuild, gitignored)
 ├── shared/
@@ -189,10 +189,6 @@ vercel --prod
 El plan Hobby de Vercel solo permite crons 1x/día, así que un GitHub Action (`.github/workflows/keep-warm.yml`) hace ping a `/api/rates` cada 5 minutos para mantener la cache de tasas caliente y fresca.
 
 **Configuración requerida:** en el repo de GitHub → *Settings > Secrets and variables > Actions*, crea el secreto `WARM_URL` con la URL del deploy (ej. `https://venrate-steel.vercel.app/api/rates`).
-
-### Rails de respaldo
-
-Railway sigue configurado como respaldo (mismo repo, `server.ts` intacto). Si algún día quieres volver a Railway: `railway up --detach --service venrate` (el activo es `venrate`, no `Venrate`).
 
 ---
 
