@@ -1,0 +1,46 @@
+name: Keep-warm rates API
+
+# Vercel Hobby only allows once-a-day native crons. This workflow pings
+# /api/rates every 5 minutes instead, keeping cache/* warm and fresh.
+# Set the WARM_URL secret (or variable) to your deployment URL, e.g.
+# https://venrate.vercel.app or your custom domain.
+
+on:
+  schedule:
+    # Every 5 minutes (UTC)
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: keep-warm
+  cancel-in-progress: false
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping rates endpoint
+        env:
+          WARM_URL: ${{ secrets.WARM_URL || vars.WARM_URL }}
+        run: |
+          if [ -z "$WARM_URL" ]; then
+            echo "::error::WARM_URL is not set. Add it under repo Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o /tmp/warm-body.json -w '%{http_code}' \
+              --max-time 30 \
+              --retry 2 --retry-delay 2 \
+              "$WARM_URL" || echo 000)
+            if [ "$code" = "200" ]; then
+              echo "Warm ping OK (HTTP $code)"
+              break
+            fi
+            echo "Attempt $attempt failed (HTTP $code), retrying..."
+            sleep 5
+          done
+          if [ "$code" != "200" ]; then
+            echo "::warning::Warm ping failed after retries (last HTTP $code)"
+            # Non-fatal: don't spam failure emails on transient network issues
+            # exit 1
+          fi

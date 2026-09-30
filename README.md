@@ -6,13 +6,13 @@
 
 ### Monitor de Divisas Venezolano — BCV, Euro & Binance P2P en tiempo real
 
-<a href="https://venrate-production.up.railway.app"><img src="https://img.shields.io/badge/deploy-Railway-0B0D0E?style=for-the-badge&logo=railway&logoColor=white" alt="Railway" /></a>
+<a href="https://vercel.com"><img src="https://img.shields.io/badge/deploy-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel" /></a>
 <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=white" alt="React 19" />
 <img src="https://img.shields.io/badge/PWA-ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA" />
 <img src="https://img.shields.io/badge/Tailwind-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
 <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
 
-**🌐 Live app:** [venrate-production.up.railway.app](https://venrate-production.up.railway.app)
+**🌐 Live app:** [venrate-steel.vercel.app](https://venrate-steel.vercel.app)
 
 ---
 
@@ -53,15 +53,15 @@ Diseñado como una **PWA instalable** con soporte offline — instálalo en tu t
 | Capa | Tecnología |
 |------|------------|
 | **Frontend** | React 19 · TypeScript · Tailwind CSS 4 · Vite |
-| **Backend** | Express (serving estático + endpoint `/api/rates`) |
+| **Backend** | Serverless function `/api/rates` (Vercel) · Express para dev local |
 | **Animación** | [Motion](https://motion.dev) (antes Framer Motion) |
 | **Gráficos** | [Recharts](https://recharts.org) |
 | **Dropdowns** | [Headless UI](https://headlessui.com) (Listbox) |
 | **Compartir imagen** | [html-to-image](https://github.com/bubkoo/html-to-image) |
 | **Iconos** | [Lucide React](https://lucide.dev) |
 | **PWA** | [vite-plugin-pwa](https://vite-pwa-org.netlify.app) + Workbox |
-| **Seguridad** | Helmet + express-rate-limit (30 req/min) |
-| **Deploy** | [Railway](https://railway.app) |
+| **Seguridad** | Headers de seguridad en `vercel.json` · Helmet + express-rate-limit (30 req/min) en dev local |
+| **Deploy** | [Vercel](https://vercel.com) (estático CDN + serverless) |
 
 ### 🎨 Sistema de diseño — "Aurora Night"
 
@@ -119,8 +119,9 @@ Ejecuta el chequeo de tipos de TypeScript (`tsc --noEmit`).
 
 | Variable | Requerida | Descripción |
 |----------|-----------|-------------|
-| `GEMINI_API_KEY` | No | API key de Google Gemini (solo para funciones con IA) |
-| `PORT` | No | Puerto del servidor (por defecto `3000`) |
+| `PORT` | No | Puerto del servidor dev (por defecto `3000`) |
+| `VITE_POSTHOG_KEY` | No | PostHog analytics (Inicialización lazy en cliente si está definida) |
+| `WARM_URL` | Solo GitHub Action | URL del endpoint a pinguear en el keep-warm (`.../api/rates`) |
 
 ## 🌐 Fuentes de Datos
 
@@ -129,13 +130,19 @@ El endpoint `/api/rates` usa una cadena de respaldo de múltiples capas:
 1. **Primaria:** `open.er-api.com` para tasas oficiales de BCV USD/EUR (fuente confiable)
 2. **Complementaria:** `monitordedivisavenezuela.com` (scraping) y `usdt.com.ve` para datos del mercado venezolano
 3. **Validación de plausibilidad:** los valores fuera del rango 500–1500 VES se rechazan para evitar datos corruptos del scraping
-4. **Caché:** caché en memoria de 5 minutos con [Stale-While-Revalidate](https://web.dev/stale-while-revalidate/) — las cachés expiradas se sirven al instante mientras una petición en segundo plano las refresca
+4. **Caché:** caché por instancia (memoria del server / lambda caliente) de 5 minutos con [Stale-While-Revalidate](https://web.dev/stale-while-revalidate/) — las cachés expiradas se sirven al instante mientras una petición en segundo plano las refresca
+5. **Keep-warm:** GitHub Action cada 5 min (ver Deployment) mantiene una instancia lambda tibia con datos frescos
 
 ## 📦 Estructura del Proyecto
 
 ```
 Venrate/
-├── server.ts              # Servidor Express (API + serving estático)
+├── server.ts              # Servidor Express (dev local + respaldo Railway)
+├── api/
+│   └── rates.js           # Serverless function /api/rates (bundle generado por esbuild, gitignored)
+├── shared/
+│   ├── rates.ts           # Lógica de fetching de tasas compartida (server + serverless)
+│   └── vercel-handler.ts  # Código fuente de la función serverless (se bundera a api/rates.js)
 ├── src/
 │   ├── main.tsx           # Punto de entrada de React + error boundary
 │   ├── App.tsx            # Centro de estado + routing lazy por tabs
@@ -165,24 +172,27 @@ Venrate/
     └── icon-{192,512}.png
 ```
 
-## 🚂 Deployment (Railway)
+## ▲ Deployment (Vercel)
 
-La app se auto-despliega en Railway en cada push a `main`.
+La app se despliega en **Vercel**: la SPA se sirve desde la CDN y `/api/rates` corre como función serverless (source en `shared/vercel-handler.ts`, bunderada a `api/rates.js` por esbuild en el buildCommand).
 
 ```bash
-# Deploy manual vía CLI
-railway up --detach --service venrate
+# Primer deploy / deploy manual
+vercel --prod
+
+# Post-deploy: configurar variable de entorno
+#   VITE_POSTHOG_KEY → Settings > Environment Variables
 ```
 
-**Importante:** Existen dos servicios — `venrate` y `Venrate`. El activo para deploys por CLI es `venrate`.
+### Keep-warm (GitHub Action)
 
-### Workflow de Deployment
+El plan Hobby de Vercel solo permite crons 1x/día, así que un GitHub Action (`.github/workflows/keep-warm.yml`) hace ping a `/api/rates` cada 5 minutos para mantener la cache de tasas caliente y fresca.
 
-1. `npm run lint` antes de hacer commit
-2. `git add . && git commit -m "mensaje"`
-3. `git push origin main` → Railway auto-despliega
-4. Verificar: `railway status`
-5. Si el auto-deploy falla: `railway up --detach --service venrate`
+**Configuración requerida:** en el repo de GitHub → *Settings > Secrets and variables > Actions*, crea el secreto `WARM_URL` con la URL del deploy (ej. `https://venrate-steel.vercel.app/api/rates`).
+
+### Rails de respaldo
+
+Railway sigue configurado como respaldo (mismo repo, `server.ts` intacto). Si algún día quieres volver a Railway: `railway up --detach --service venrate` (el activo es `venrate`, no `Venrate`).
 
 ---
 
