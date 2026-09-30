@@ -236,16 +236,10 @@ async function refreshRates() {
     isFetchingRates = false;
   }
 }
-async function handler(req, res) {
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
-    return res.status(405).json({ error: "Method Not Allowed" });
-  }
+async function resolveJson(req) {
   const now = Date.now();
-  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
   if (cache && now - cache.timestamp < CACHE_TTL) {
-    return res.status(200).send(cache.json);
+    return cache.json;
   }
   if (cache) {
     const isCron = "x-vercel-cron" in req.headers;
@@ -253,26 +247,41 @@ async function handler(req, res) {
       const refreshPromise = refreshRates();
       if (isCron) {
         await refreshPromise;
-        return res.status(200).send(cache.json);
+        return cache.json;
       }
       waitUntil(refreshPromise.catch(() => void 0));
-      return res.status(200).send(cache.json);
+      return cache.json;
     } catch (err) {
       console.error("Rates refresh failed, serving stale cache:", err);
-      return res.status(200).send(cache.json);
+      return cache.json;
     }
   }
   try {
     await refreshRates();
-    return res.status(200).send(cache.json);
+    return cache.json;
   } catch (err) {
     console.error("Synchronous rates fetch failed:", err);
-    return res.status(200).send(serializeRates(
+    return serializeRates(
       { monitors: {} },
       { monitors: {} },
       true
-    ));
+    );
   }
+}
+async function handler(req, res) {
+  const isHead = req.method === "HEAD";
+  if (req.method !== "GET" && !isHead) {
+    res.setHeader("Allow", "GET, HEAD");
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(405).json({ error: "Method Not Allowed" });
+  }
+  res.setHeader("Cache-Control", "public, max-age=30, s-maxage=300, stale-while-revalidate=600");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  const json = await resolveJson(req);
+  if (isHead) {
+    return res.status(200).end();
+  }
+  return res.status(200).send(json);
 }
 export {
   handler as default

@@ -42,55 +42,69 @@ async function refreshRates() {
   }
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET');
-    return res.status(405).json({ error: 'Method Not Allowed' });
-  }
-
+// Resolve the pre-serialized rates payload for a GET/HEAD hit.
+// 1. Fresh cache -> instant. 2. Expired but present -> stale + refresh
+//    (cron hits refresh synchronously). 3. Cold start -> sync fetch.
+async function resolveJson(req: VercelRequest): Promise<string> {
   const now = Date.now();
-  res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=300');
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
-  // 1. If cache is fresh, return it instantly (pre-serialized, no JSON.stringify per request)
+  // 1. Fresh cache (pre-serialized, no JSON.stringify per request)
   if (cache && now - cache.timestamp < CACHE_TTL) {
-    return res.status(200).send(cache.json);
+    return cache.json;
   }
 
-  // 2. If cache exists but is expired, refresh and serve. Cron invocations
-  //    (x-vercel-cron) keep this warm instance's cache hot for real user traffic.
-  //    For regular user hits the refresh runs under waitUntil so the ~6s fetch
-  //    doesn't block the response beyond what's needed.
+  // 2. Expired but present. Cron invocations (x-vercel-cron) keep this warm
+  //    instance's cache hot for real user traffic. For regular user hits the
+  //    refresh runs under waitUntil so the ~6s fetch doesn't block anything.
   if (cache) {
     const isCron = 'x-vercel-cron' in req.headers;
     try {
       const refreshPromise = refreshRates();
       if (isCron) {
         await refreshPromise;
-        return res.status(200).send(cache!.json);
+        return cache!.json;
       }
-      // Serve stale instantly; the waitUntil refresh lands in this instance's
-      // cache so the next request (or a warm peer) serves fresh data.
+      // Serve stale instantly; the waitUntil refresh lands in this
+      // instance's cache so the next request serves fresh data.
       waitUntil(refreshPromise.catch(() => undefined));
-      return res.status(200).send(cache.json);
+      return cache.json;
     } catch (err) {
       console.error('Rates refresh failed, serving stale cache:', err);
-      return res.status(200).send(cache.json);
+      return cache.json;
     }
   }
 
   // 3. No cache (cold start): fetch synchronously (~6-12s worst case)
   try {
     await refreshRates();
-    return res.status(200).send(cache!.json);
+    return cache!.json;
   } catch (err) {
     console.error('Synchronous rates fetch failed:', err);
     // fetchRates() itself almost never throws (it has internal fallbacks);
     // surface a minimal fallback rather than a 500 so the PWA keeps working.
-    return res.status(200).send(serializeRates(
+    return serializeRates(
       { monitors: {} } as never,
       { monitors: {} } as never,
       true,
-    ));
+    );
   }
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const isHead = req.method === 'HEAD';
+  if (req.method !== 'GET' && !isHead) {
+    res.setHeader('Allow', 'GET, HEAD');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=300, stale-while-revalidate=600');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+  const json = await resolveJson(req);
+
+  if (isHead) {
+    return res.status(200).end();
+  }
+  return res.status(200).send(json);
 }
