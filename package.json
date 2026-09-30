@@ -8,10 +8,10 @@
     "build": "vite build && esbuild shared/vercel-handler.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=api/rates.cjs && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js api/rates.js api/rates.js.map",
+    "clean": "rm -rf dist server.js api/rates.js",
     "lint": "tsc --noEmit",
-    "bundle:function": "esbuild shared/vercel-handler.ts --bundle --platform=node --format=esm --packages=external --sourcemap --outfile=api/rates.js",
-    "build:vercel": "vite build && esbuild shared/vercel-handler.ts --bundle --platform=node --format=esm --packages=external --sourcemap --outfile=api/rates.js && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs"
+    "bundle:function": "esbuild shared/vercel-handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/rates.js",
+    "build:vercel": "vite build && esbuild shared/vercel-handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/rates.js && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
