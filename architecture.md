@@ -21,11 +21,11 @@ Documento de arquitectura de **Venrate**, monitor de divisas venezolano (React 1
 │  ├─ /api/rates → cache pre-serializado + SWR (5 min) + rate limit 30/m │
 │  ├─ /assets/*  → estáticos inmutable 1y                                 │
 │  ├─ /sw.js, /  → no-cache                                               │
-│  └─ fetchRates(): er-api (USD/EUR) + scrape usdt.com.ve + monitor       │
+│  └─ fetchRates(): er-api (USD/EUR) + scrape www.usdt.com.ve + www monitor│
 └────────┬─────────────────────────────────────────────────────────────────┘
          │ HTTPS (4 fetches externos, timeout 6s, redirect:error)
    ┌─────┴──────┐   ┌─────────────────────┐   ┌──────────────────┐
-   │ open.er-api│   │ usdt.com.ve (P2P)   │   │ monitordedivisa… │
+   │ open.er-api│   │ www.usdt.com.ve(2)  │   │ www.monitordediv…│
    └────────────┘   └─────────────────────┘   └──────────────────┘
 ```
 
@@ -127,9 +127,9 @@ cache = { mainData, bcvData, timestamp, json }
 Orden de precedencia y validación:
 
 1. **Primaria — er-api** (USD y EUR en paralelo via `Promise.all`): `open.er-api.com/v6/latest/USD|EUR` → `rates.VES`. Fuente confiable; nunca dejar que un scrape la sobreescriba.
-2. **Secundarias en paralelo** (IIFEs async + `Promise.all`):
-   - `usdt.com.ve` → regex `"usdtRate": ([\d.]+)` → Binance P2P.
-   - `monitordedivisavenezuela.com` → regex `"bcv": …,"euro": …,"parallel": …` (toma el último item válido). Solo rellena valores que er-api **no** proveyó.
+2. **Secundarias en paralelo** (IIFEs async + `Promise.all`, ambas contra el host `www.` — el apex redirige (307/308) y eso rompe `redirect: 'error'`):
+   - `www.usdt.com.ve` → regex `\"usdtRate\": ([\d.]+)` → Binance P2P. **El host debe ser `www.`** — el apex manda 307/308 que rompen `redirect: 'error'` (si el scrape falla, P2P/paralelo se muestran con margen fijo: `bcvUsd*1.1911`/`*1.1769`).
+   - `www.monitordedivisavenezuela.com` → regex `"bcv": …,"euro": …,"parallel": …` (toma el último item válido). Solo rellena valores que er-api **no** proveyó.
 3. **Guardia de plausibilidad** `isPlausible()`: rechaza valores fuera de **500–1500 VES** (corrige datos corruptos 10x menores, p. ej. `68` en vez de `773`).
 4. **Completar huecos** con márgenes de mercado reales: `paralelo = bcvUsd * 1.1769`, `binance = bcvUsd * 1.1911`.
 5. **Fallback final**: si todo falla y no hay cache → `getRealisticFallbackData()` (random walk ±0.15 sobre `BASE_RATES`).

@@ -104,7 +104,7 @@ async function fetchRates(prev) {
     await Promise.all([
       (async () => {
         try {
-          const usdtHtml = await fetch("https://usdt.com.ve", {
+          const usdtHtml = await fetch("https://www.usdt.com.ve", {
             headers: {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             },
@@ -130,7 +130,7 @@ async function fetchRates(prev) {
       })(),
       (async () => {
         try {
-          const monitorHtml = await fetch("https://monitordedivisavenezuela.com", {
+          const monitorHtml = await fetch("https://www.monitordedivisavenezuela.com", {
             headers: {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             },
