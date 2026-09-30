@@ -115,9 +115,9 @@ const DashboardTab = lazy(() => import('./components/DashboardTab').then(m => ({
 ### Light Mode
 Never use hardcoded `text-white` or `text-[#eaecfa]`. Use `text-on-surface`. Never use `text-cyan-400`/`text-violet-400`/etc — use `text-primary`/`text-secondary` tokens so they adapt to light mode.
 
-### Environment Keys & Dead Dependencies
+### Environment Keys
 - Only three env vars are actually read: `VITE_POSTHOG_KEY` (`src/lib/analytics.ts`), `PORT` and `NODE_ENV` (`server.ts`). `vite.config.ts` also honors `DISABLE_HMR=true`.
-- `.env.example`'s `GEMINI_API_KEY` / `APP_URL` are dead AI-Studio template leftovers. `@google/genai` and `sharp` are installed but referenced nowhere in the source — don't assume a Gemini integration exists or try to "wire it up".
+- The old AI-Studio leftovers (`@google/genai`, `sharp`, `metadata.json`, `GEMINI_API_KEY`/`APP_URL`) were removed in the Vercel migration — don't reintroduce or "wire up" a Gemini integration.
 
 ### Package Manager
 - Use **npm only**. `bun.lock` is gitignored — Vercel auto-detects it and would switch the package manager.
