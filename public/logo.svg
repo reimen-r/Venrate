@@ -1,41 +1,22 @@
-<svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 520">
   <defs>
-    <linearGradient id="vGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#00D9FF"/>
-      <stop offset="50%" stop-color="#8B5CF6"/>
-      <stop offset="100%" stop-color="#FF00E5"/>
+    <linearGradient id="sym" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="55%" stop-color="#0d7a6e"/>
+      <stop offset="100%" stop-color="#16a34a"/>
     </linearGradient>
-    <linearGradient id="vGradientVertical" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#00D9FF"/>
-      <stop offset="50%" stop-color="#8B5CF6"/>
-      <stop offset="100%" stop-color="#FF00E5"/>
-    </linearGradient>
-    <filter id="glow">
-      <feGaussianBlur stdDeviation="6" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    <filter id="glowSoft">
-      <feGaussianBlur stdDeviation="12" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
   </defs>
-
-  <!-- Ambient glow behind V -->
-  <path d="M 90 30 L 200 115 L 310 30" fill="none" stroke="url(#vGradient)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" opacity="0.2" filter="url(#glowSoft)"/>
-
-  <!-- Main V mark -->
-  <path d="M 90 30 L 200 115 L 310 30" fill="none" stroke="url(#vGradient)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
-
-  <!-- Upward arrow accent embedded in V -->
-  <line x1="200" y1="105" x2="200" y2="50" stroke="#E8E8FF" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
-  <polyline points="193,57 200,50 207,57" fill="none" stroke="#E8E8FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-
-  <!-- Venrate text -->
-  <text x="200" y="170" text-anchor="middle" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="34" font-weight="700" fill="#E8E8FF" letter-spacing="2">Venrate</text>
+  <!-- V left arm -->
+  <polygon points="20,28 100,28 210,265 178,324" fill="#1e3a8a"/>
+  <!-- V right arm -->
+  <polygon points="400,28 320,28 210,265 242,324" fill="#0d9488" opacity="0.90"/>
+  <!-- Rising bars -->
+  <rect x="196" y="186" width="28" height="88" rx="6" fill="#10b981"/>
+  <rect x="234" y="148" width="28" height="126" rx="6" fill="#10b981"/>
+  <rect x="272" y="108" width="28" height="166" rx="6" fill="#16a34a"/>
+  <!-- Arrow -->
+  <polygon points="262,28 356,28 320,82 286,82" fill="#22c55e"/>
+  <!-- Wordmark -->
+  <text x="18" y="420" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="100" font-weight="700" fill="#1e3a8a">Ven</text>
+  <text x="230" y="420" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="100" font-weight="700" fill="#0d9488">Rate</text>
 </svg>
