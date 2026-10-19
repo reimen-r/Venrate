@@ -47,6 +47,33 @@ export const pctChange = (
     ? parseFloat(((cur - prev) / prev * 100).toFixed(2))
     : 0;
 
+/**
+ * Percent change of a rate, measured from the last time it actually moved.
+ *
+ * The cache refreshes every 5 minutes but the BCV rate only moves every
+ * couple of days, so comparing against the previous cache entry would reset
+ * the badge to 0.00% minutes after the real move — the user would never see
+ * it. Instead, when the price is unchanged we carry forward the change that
+ * was already reported, so the badge keeps showing the real move (up or down)
+ * until the rate moves again.
+ *
+ * `prev` carries both the last price and the last reported change, so no
+ * extra state is needed.
+ */
+export const changeVs = (
+  prev: RateEntry | undefined,
+  cur: number,
+): number => {
+  if (!prev || typeof prev.price !== 'number') return 0;
+  // Price did not move since the last refresh: keep showing that real move.
+  if (prev.price === cur) {
+    return typeof prev.change === 'number' && isFinite(prev.change)
+      ? prev.change
+      : 0;
+  }
+  return pctChange(prev.price, cur);
+};
+
 // Helper to generate a realistic dynamic walk for fallback
 const getRealisticFallbackData = () => {
   const randomWalk = (base: number) => {
@@ -105,134 +132,159 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
     let paralelo: number | null = null;
     let binance: number | null = null;
 
-    // 1. Primary source: er-api official USD/EUR -> VES (reliable and up-to-date)
-    try {
-      const usdPromise = fetch('https://open.er-api.com/v6/latest/USD', {
-        signal: AbortSignal.timeout(6000),
-        redirect: 'error',
-      })
-        .then(async (r) => {
-          if (!r.ok) throw new Error(`Status: ${r.status}`);
-          const data = await r.json();
-          const ves = data?.rates?.VES;
-          if (!isPlausible(ves))
-            throw new Error('No plausible VES rate found in USD response');
-          return parseFloat(ves.toFixed(2));
+    // All upstream sources are fetched CONCURRENTLY. They used to run in two
+    // sequential groups (er-api first, then the scrapers), which doubled the
+    // cold-start latency. They are independent, so they now share one round
+    // trip window and the source precedence is applied afterwards.
+    //
+    // er-api still needs TWO requests (USD and EUR). Deriving EUR/VES from the
+    // USD response (rates.VES / rates.EUR) looks equivalent but is NOT: er-api's
+    // own endpoints are internally inconsistent. On 2026-10-19 /latest/USD
+    // reported rates.EUR = 0.890861 (implying 989.01 VES/EUR) while
+    // /latest/EUR reported 991.16 VES/EUR — and the independent monitor scrape
+    // confirmed 991.16. The two calls are concurrent, so the extra request
+    // costs no wall-clock time.
+    const erApiUsdPromise = (async () => {
+      try {
+        const data = await fetch('https://open.er-api.com/v6/latest/USD', {
+          signal: AbortSignal.timeout(6000),
+          redirect: 'error',
         })
-        .catch((err) => {
-          console.error(
-            'Error fetching official live USD exchange rate:',
-            err.message || err,
-          );
-          return null;
-        });
+          .then(async (r) => {
+            if (!r.ok) throw new Error(`Status: ${r.status}`);
+            return r.json();
+          });
 
-      const eurPromise = fetch('https://open.er-api.com/v6/latest/EUR', {
-        signal: AbortSignal.timeout(6000),
-        redirect: 'error',
-      })
-        .then(async (r) => {
-          if (!r.ok) throw new Error(`Status: ${r.status}`);
-          const data = await r.json();
-          const ves = data?.rates?.VES;
-          if (!isPlausible(ves))
-            throw new Error('No plausible VES rate found in EUR response');
-          return parseFloat(ves.toFixed(2));
+        const ves = data?.rates?.VES;
+        if (!isPlausible(ves)) {
+          console.error('No plausible VES rate found in er-api USD response');
+          return null;
+        }
+        return parseFloat(ves.toFixed(2));
+      } catch (err: any) {
+        console.error('Error fetching official live USD exchange rate:', err.message || err);
+        return null;
+      }
+    })();
+
+    const erApiEurPromise = (async () => {
+      try {
+        const data = await fetch('https://open.er-api.com/v6/latest/EUR', {
+          signal: AbortSignal.timeout(6000),
+          redirect: 'error',
         })
-        .catch((err) => {
-          console.error(
-            'Error fetching official live EUR exchange rate:',
-            err.message || err,
-          );
+          .then(async (r) => {
+            if (!r.ok) throw new Error(`Status: ${r.status}`);
+            return r.json();
+          });
+
+        const ves = data?.rates?.VES;
+        if (!isPlausible(ves)) {
+          console.error('No plausible VES rate found in er-api EUR response');
           return null;
-        });
+        }
+        return parseFloat(ves.toFixed(2));
+      } catch (err: any) {
+        console.error('Error fetching official live EUR exchange rate:', err.message || err);
+        return null;
+      }
+    })();
 
-      const [apiUsd, apiEur] = await Promise.all([usdPromise, eurPromise]);
-      if (isPlausible(apiUsd)) bcvUsd = apiUsd;
-      if (isPlausible(apiEur)) bcvEur = apiEur;
-      if (bcvUsd) console.log('er-api USD/VES:', bcvUsd);
-      if (bcvEur) console.log('er-api EUR/VES:', bcvEur);
-    } catch (err: any) {
-      console.error('er-api fetch failed:', err.message || err);
-    }
+    // Secondary source: Binance P2P from usdt.com.ve
+    const usdtPromise = (async () => {
+      try {
+        const usdtHtml = await fetch('https://www.usdt.com.ve', {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          },
+          signal: AbortSignal.timeout(6000),
+          redirect: 'error',
+        })
+          .then((r) => r.text())
+          .catch(() => null);
 
-    // 2 & 3. Secondary sources fetched in parallel: Binance P2P from usdt.com.ve
-    // and the monitor scrape (parallel rate filler). Each with its own timeout + redirect guard.
-    await Promise.all([
-      (async () => {
-        try {
-          const usdtHtml = await fetch('https://www.usdt.com.ve', {
-            headers: {
-              'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            },
-            signal: AbortSignal.timeout(6000),
-            redirect: 'error',
-          })
-            .then((r) => r.text())
-            .catch(() => null);
-
-          if (usdtHtml) {
-            const usdtMatch = usdtHtml.match(/\\"usdtRate\\"\s*:\s*([\d.]+)/);
-            if (usdtMatch) {
-              const raw = parseFloat(usdtMatch[1]);
-              if (isPlausible(raw)) {
-                binance = raw;
-                console.log('Successfully scraped Binance P2P rate:', binance);
-              }
+        if (usdtHtml) {
+          const usdtMatch = usdtHtml.match(/\\"usdtRate\\"\s*:\s*([\d.]+)/);
+          if (usdtMatch) {
+            const raw = parseFloat(usdtMatch[1]);
+            if (isPlausible(raw)) {
+              // Round to 2 decimals like every other rate — the raw field can
+              // carry 4 decimals (e.g. 1008.9995) and it leaked into the UI.
+              const rounded = parseFloat(raw.toFixed(2));
+              console.log('Successfully scraped Binance P2P rate:', rounded);
+              return rounded;
             }
           }
-        } catch (scrapeErr: any) {
-          console.error(
-            'Binance P2P scrape failed:',
-            scrapeErr.message || scrapeErr,
-          );
         }
-      })(),
-      (async () => {
-        try {
-          const monitorHtml = await fetch('https://www.monitordedivisavenezuela.com', {
-            headers: {
-              'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            },
-            signal: AbortSignal.timeout(6000),
-            redirect: 'error',
-          })
-            .then((r) => r.text())
-            .catch(() => null);
+        return null;
+      } catch (scrapeErr: any) {
+        console.error('Binance P2P scrape failed:', scrapeErr.message || scrapeErr);
+        return null;
+      }
+    })();
 
-          if (monitorHtml) {
-            const itemRegex =
-              /\\"bcv\\"\s*:\s*([\d.]+)\s*,\s*\\"euro\\"\s*:\s*([\d.]+)\s*,\s*\\"parallel\\"\s*:\s*([\d.]+)/g;
-            let lastItem: { bcv: number; euro: number; parallel: number } | null =
-              null;
-            let match;
-            while ((match = itemRegex.exec(monitorHtml)) !== null) {
-              const bcv = parseFloat(match[1]);
-              const euro = parseFloat(match[2]);
-              const parallel = parseFloat(match[3]);
-              // Only accept plausible values (the site sometimes emits corrupt 10x-smaller numbers)
-              if (isPlausible(bcv) && isPlausible(euro) && isPlausible(parallel)) {
-                lastItem = { bcv, euro, parallel };
-              }
-            }
-            if (lastItem) {
-              // Monitor is a secondary source: only fill values not already provided by er-api
-              if (!bcvUsd) bcvUsd = lastItem.bcv;
-              if (!bcvEur) bcvEur = lastItem.euro;
-              if (isPlausible(lastItem.parallel)) paralelo = lastItem.parallel;
-              console.log('Monitor scrape provided rates:', lastItem);
+    // Secondary source: the monitor scrape (parallel rate filler)
+    const monitorPromise = (async () => {
+      try {
+        const monitorHtml = await fetch('https://www.monitordedivisavenezuela.com', {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          },
+          signal: AbortSignal.timeout(6000),
+          redirect: 'error',
+        })
+          .then((r) => r.text())
+          .catch(() => null);
+
+        if (monitorHtml) {
+          const itemRegex =
+            /\\"bcv\\"\s*:\s*([\d.]+)\s*,\s*\\"euro\\"\s*:\s*([\d.]+)\s*,\s*\\"parallel\\"\s*:\s*([\d.]+)/g;
+          let lastItem: { bcv: number; euro: number; parallel: number } | null =
+            null;
+          let match;
+          while ((match = itemRegex.exec(monitorHtml)) !== null) {
+            const bcv = parseFloat(match[1]);
+            const euro = parseFloat(match[2]);
+            const parallel = parseFloat(match[3]);
+            // Only accept plausible values (the site sometimes emits corrupt 10x-smaller numbers)
+            if (isPlausible(bcv) && isPlausible(euro) && isPlausible(parallel)) {
+              lastItem = { bcv, euro, parallel };
             }
           }
-        } catch (scrapeErr: any) {
-          console.error(
-            'Monitor scrape failed:',
-            scrapeErr.message || scrapeErr,
-          );
+          if (lastItem) {
+            console.log('Monitor scrape provided rates:', lastItem);
+            return lastItem;
+          }
         }
-      })(),
+        return null;
+      } catch (scrapeErr: any) {
+        console.error('Monitor scrape failed:', scrapeErr.message || scrapeErr);
+        return null;
+      }
+    })();
+
+    const [erApiUsd, erApiEur, scrapedUsdt, monitor] = await Promise.all([
+      erApiUsdPromise,
+      erApiEurPromise,
+      usdtPromise,
+      monitorPromise,
     ]);
+
+    // Source precedence: er-api is primary and is never overridden by a scrape.
+    if (isPlausible(erApiUsd)) bcvUsd = erApiUsd;
+    if (isPlausible(erApiEur)) bcvEur = erApiEur;
+    console.log('er-api USD/VES:', bcvUsd, '| EUR/VES:', bcvEur);
+
+    if (isPlausible(scrapedUsdt)) binance = scrapedUsdt;
+
+    if (monitor) {
+      // Monitor is a secondary source: only fill values not already provided by er-api
+      if (!bcvUsd) bcvUsd = monitor.bcv;
+      if (!bcvEur) bcvEur = monitor.euro;
+      if (isPlausible(monitor.parallel)) paralelo = monitor.parallel;
+    }
 
     // 4. Final fallback if all sources failed
     if (!bcvUsd || !bcvEur) {
@@ -257,15 +309,15 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
       monitors: {
         bcv: {
           price: bcvUsd,
-          change: pctChange(prevMain?.bcv?.price, bcvUsd),
+          change: changeVs(prevMain?.bcv, bcvUsd),
         },
         enparalelovzla: {
           price: paralelo,
-          change: pctChange(prevMain?.enparalelovzla?.price, paralelo),
+          change: changeVs(prevMain?.enparalelovzla, paralelo),
         },
         binance: {
           price: binance,
-          change: pctChange(prevMain?.binance?.price, binance),
+          change: changeVs(prevMain?.binance, binance),
         },
       },
     };
@@ -274,11 +326,11 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
       monitors: {
         usd: {
           price: bcvUsd,
-          change: pctChange(prevBcv?.usd?.price, bcvUsd),
+          change: changeVs(prevBcv?.usd, bcvUsd),
         },
         eur: {
           price: bcvEur,
-          change: pctChange(prevBcv?.eur?.price, bcvEur),
+          change: changeVs(prevBcv?.eur, bcvEur),
         },
       },
     };

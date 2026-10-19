@@ -16,6 +16,7 @@ let cache: {
   bcvData: PrevRates['bcv'];
   timestamp: number;
   json: string;
+  isFallback: boolean;
 } | null = null;
 
 let isFetchingRates = false;
@@ -35,6 +36,7 @@ async function refreshRates() {
       bcvData: data.bcv,
       timestamp: Date.now(),
       json: serializeRates(data.main, data.bcv, data.isFallback),
+      isFallback: data.isFallback,
     };
     return data;
   } finally {
@@ -45,12 +47,12 @@ async function refreshRates() {
 // Resolve the pre-serialized rates payload for a GET/HEAD hit.
 // 1. Fresh cache -> instant. 2. Expired but present -> stale + refresh
 //    (cron hits refresh synchronously). 3. Cold start -> sync fetch.
-async function resolveJson(req: VercelRequest): Promise<string> {
+async function resolveJson(req: VercelRequest): Promise<{ json: string; isFallback: boolean }> {
   const now = Date.now();
 
   // 1. Fresh cache (pre-serialized, no JSON.stringify per request)
   if (cache && now - cache.timestamp < CACHE_TTL) {
-    return cache.json;
+    return { json: cache.json, isFallback: cache.isFallback };
   }
 
   // 2. Expired but present. Cron invocations (x-vercel-cron) keep this warm
@@ -62,31 +64,30 @@ async function resolveJson(req: VercelRequest): Promise<string> {
       const refreshPromise = refreshRates();
       if (isCron) {
         await refreshPromise;
-        return cache!.json;
+        return { json: cache!.json, isFallback: cache!.isFallback };
       }
       // Serve stale instantly; the waitUntil refresh lands in this
       // instance's cache so the next request serves fresh data.
       waitUntil(refreshPromise.catch(() => undefined));
-      return cache.json;
+      return { json: cache.json, isFallback: cache.isFallback };
     } catch (err) {
       console.error('Rates refresh failed, serving stale cache:', err);
-      return cache.json;
+      return { json: cache.json, isFallback: cache.isFallback };
     }
   }
 
   // 3. No cache (cold start): fetch synchronously (~6-12s worst case)
   try {
     await refreshRates();
-    return cache!.json;
+    return { json: cache!.json, isFallback: cache!.isFallback };
   } catch (err) {
     console.error('Synchronous rates fetch failed:', err);
     // fetchRates() itself almost never throws (it has internal fallbacks);
     // surface a minimal fallback rather than a 500 so the PWA keeps working.
-    return serializeRates(
-      { monitors: {} } as never,
-      { monitors: {} } as never,
-      true,
-    );
+    return {
+      json: serializeRates({ monitors: {} } as never, { monitors: {} } as never, true),
+      isFallback: true,
+    };
   }
 }
 
@@ -98,10 +99,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=300, stale-while-revalidate=600');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
-  const json = await resolveJson(req);
+  const { json, isFallback } = await resolveJson(req);
+
+  // Estimated rates must not be cached: the edge would keep serving
+  // fabricated numbers to every user for up to 10 minutes.
+  res.setHeader(
+    'Cache-Control',
+    isFallback
+      ? 'no-store'
+      : 'public, max-age=30, s-maxage=300, stale-while-revalidate=600',
+  );
 
   if (isHead) {
     return res.status(200).end();

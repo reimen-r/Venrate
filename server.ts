@@ -13,12 +13,28 @@ import {
 
 const CACHE_TTL = 300000; // 5 minutes cache (rates don't change frequently)
 
+/**
+ * Cache headers for the rates payload.
+ *
+ * When every upstream source failed the payload holds estimated values, not
+ * real rates. Caching those for 5 minutes (and at the edge for up to 10) would
+ * show fabricated numbers to every user, so they are served uncached instead.
+ */
+const setCacheHeaders = (res: express.Response, isFallback: boolean) => {
+  if (isFallback) {
+    res.setHeader('Cache-Control', 'no-store');
+  } else {
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=300');
+  }
+};
+
 // Cache object to avoid spamming the external API and stay resilient
 let cache: {
   mainData: PrevRates['main'];
   bcvData: PrevRates['bcv'];
   timestamp: number;
   json: string;
+  isFallback: boolean;
 } | null = null;
 
 // Trigger background updates for rates using SWR (Stale-While-Revalidate)
@@ -37,6 +53,7 @@ async function updateRatesInBackground() {
       bcvData: data.bcv,
       timestamp: Date.now(),
       json: serializeRates(data.main, data.bcv, data.isFallback),
+      isFallback: data.isFallback,
     };
     console.log("Background rates update completed successfully!");
   } catch (err) {
@@ -73,11 +90,11 @@ async function startServer() {
   // API route for getting rates
   app.get("/api/rates", async (req, res) => {
     const now = Date.now();
-    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=300');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
     // 1. If cache is fresh, return it instantly (pre-serialized, no JSON.stringify per request)
     if (cache && (now - cache.timestamp < CACHE_TTL)) {
+      setCacheHeaders(res, cache.isFallback);
       return res.send(cache.json);
     }
 
@@ -88,6 +105,7 @@ async function startServer() {
       updateRatesInBackground().catch((err) => {
         console.warn("Background rate refresh failed:", err);
       });
+      setCacheHeaders(res, cache.isFallback);
       return res.send(cache.json);
     }
 
@@ -101,11 +119,14 @@ async function startServer() {
         bcvData: data.bcv,
         timestamp: now,
         json: serializeRates(data.main, data.bcv, data.isFallback),
+        isFallback: data.isFallback,
       };
+      setCacheHeaders(res, cache.isFallback);
       res.send(cache.json);
     } catch (err) {
       console.error("Synchronous rates fetch failed, returning base fallback:", err);
       const fallbackData = await fetchRates();
+      setCacheHeaders(res, true);
       res.send(serializeRates(fallbackData.main, fallbackData.bcv, true));
     }
   });

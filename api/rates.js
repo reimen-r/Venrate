@@ -12,6 +12,13 @@ var MIN_PLAUSIBLE_RATE = 500;
 var MAX_PLAUSIBLE_RATE = 1500;
 var isPlausible = (value) => typeof value === "number" && isFinite(value) && value >= MIN_PLAUSIBLE_RATE && value <= MAX_PLAUSIBLE_RATE;
 var pctChange = (prev, cur) => typeof prev === "number" && prev > 0 ? parseFloat(((cur - prev) / prev * 100).toFixed(2)) : 0;
+var changeVs = (prev, cur) => {
+  if (!prev || typeof prev.price !== "number") return 0;
+  if (prev.price === cur) {
+    return typeof prev.change === "number" && isFinite(prev.change) ? prev.change : 0;
+  }
+  return pctChange(prev.price, cur);
+};
 var getRealisticFallbackData = () => {
   const randomWalk = (base) => {
     const fluctuation = Math.random() * 0.3 - 0.15;
@@ -58,112 +65,119 @@ async function fetchRates(prev) {
     let bcvEur = null;
     let paralelo = null;
     let binance = null;
-    try {
-      const usdPromise = fetch("https://open.er-api.com/v6/latest/USD", {
-        signal: AbortSignal.timeout(6e3),
-        redirect: "error"
-      }).then(async (r) => {
-        if (!r.ok) throw new Error(`Status: ${r.status}`);
-        const data = await r.json();
+    const erApiUsdPromise = (async () => {
+      try {
+        const data = await fetch("https://open.er-api.com/v6/latest/USD", {
+          signal: AbortSignal.timeout(6e3),
+          redirect: "error"
+        }).then(async (r) => {
+          if (!r.ok) throw new Error(`Status: ${r.status}`);
+          return r.json();
+        });
         const ves = data?.rates?.VES;
-        if (!isPlausible(ves))
-          throw new Error("No plausible VES rate found in USD response");
+        if (!isPlausible(ves)) {
+          console.error("No plausible VES rate found in er-api USD response");
+          return null;
+        }
         return parseFloat(ves.toFixed(2));
-      }).catch((err) => {
-        console.error(
-          "Error fetching official live USD exchange rate:",
-          err.message || err
-        );
+      } catch (err) {
+        console.error("Error fetching official live USD exchange rate:", err.message || err);
         return null;
-      });
-      const eurPromise = fetch("https://open.er-api.com/v6/latest/EUR", {
-        signal: AbortSignal.timeout(6e3),
-        redirect: "error"
-      }).then(async (r) => {
-        if (!r.ok) throw new Error(`Status: ${r.status}`);
-        const data = await r.json();
+      }
+    })();
+    const erApiEurPromise = (async () => {
+      try {
+        const data = await fetch("https://open.er-api.com/v6/latest/EUR", {
+          signal: AbortSignal.timeout(6e3),
+          redirect: "error"
+        }).then(async (r) => {
+          if (!r.ok) throw new Error(`Status: ${r.status}`);
+          return r.json();
+        });
         const ves = data?.rates?.VES;
-        if (!isPlausible(ves))
-          throw new Error("No plausible VES rate found in EUR response");
+        if (!isPlausible(ves)) {
+          console.error("No plausible VES rate found in er-api EUR response");
+          return null;
+        }
         return parseFloat(ves.toFixed(2));
-      }).catch((err) => {
-        console.error(
-          "Error fetching official live EUR exchange rate:",
-          err.message || err
-        );
+      } catch (err) {
+        console.error("Error fetching official live EUR exchange rate:", err.message || err);
         return null;
-      });
-      const [apiUsd, apiEur] = await Promise.all([usdPromise, eurPromise]);
-      if (isPlausible(apiUsd)) bcvUsd = apiUsd;
-      if (isPlausible(apiEur)) bcvEur = apiEur;
-      if (bcvUsd) console.log("er-api USD/VES:", bcvUsd);
-      if (bcvEur) console.log("er-api EUR/VES:", bcvEur);
-    } catch (err) {
-      console.error("er-api fetch failed:", err.message || err);
-    }
-    await Promise.all([
-      (async () => {
-        try {
-          const usdtHtml = await fetch("https://www.usdt.com.ve", {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-            },
-            signal: AbortSignal.timeout(6e3),
-            redirect: "error"
-          }).then((r) => r.text()).catch(() => null);
-          if (usdtHtml) {
-            const usdtMatch = usdtHtml.match(/\\"usdtRate\\"\s*:\s*([\d.]+)/);
-            if (usdtMatch) {
-              const raw = parseFloat(usdtMatch[1]);
-              if (isPlausible(raw)) {
-                binance = raw;
-                console.log("Successfully scraped Binance P2P rate:", binance);
-              }
+      }
+    })();
+    const usdtPromise = (async () => {
+      try {
+        const usdtHtml = await fetch("https://www.usdt.com.ve", {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+          },
+          signal: AbortSignal.timeout(6e3),
+          redirect: "error"
+        }).then((r) => r.text()).catch(() => null);
+        if (usdtHtml) {
+          const usdtMatch = usdtHtml.match(/\\"usdtRate\\"\s*:\s*([\d.]+)/);
+          if (usdtMatch) {
+            const raw = parseFloat(usdtMatch[1]);
+            if (isPlausible(raw)) {
+              const rounded = parseFloat(raw.toFixed(2));
+              console.log("Successfully scraped Binance P2P rate:", rounded);
+              return rounded;
             }
           }
-        } catch (scrapeErr) {
-          console.error(
-            "Binance P2P scrape failed:",
-            scrapeErr.message || scrapeErr
-          );
         }
-      })(),
-      (async () => {
-        try {
-          const monitorHtml = await fetch("https://www.monitordedivisavenezuela.com", {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-            },
-            signal: AbortSignal.timeout(6e3),
-            redirect: "error"
-          }).then((r) => r.text()).catch(() => null);
-          if (monitorHtml) {
-            const itemRegex = /\\"bcv\\"\s*:\s*([\d.]+)\s*,\s*\\"euro\\"\s*:\s*([\d.]+)\s*,\s*\\"parallel\\"\s*:\s*([\d.]+)/g;
-            let lastItem = null;
-            let match;
-            while ((match = itemRegex.exec(monitorHtml)) !== null) {
-              const bcv = parseFloat(match[1]);
-              const euro = parseFloat(match[2]);
-              const parallel = parseFloat(match[3]);
-              if (isPlausible(bcv) && isPlausible(euro) && isPlausible(parallel)) {
-                lastItem = { bcv, euro, parallel };
-              }
-            }
-            if (lastItem) {
-              if (!bcvUsd) bcvUsd = lastItem.bcv;
-              if (!bcvEur) bcvEur = lastItem.euro;
-              if (isPlausible(lastItem.parallel)) paralelo = lastItem.parallel;
-              console.log("Monitor scrape provided rates:", lastItem);
+        return null;
+      } catch (scrapeErr) {
+        console.error("Binance P2P scrape failed:", scrapeErr.message || scrapeErr);
+        return null;
+      }
+    })();
+    const monitorPromise = (async () => {
+      try {
+        const monitorHtml = await fetch("https://www.monitordedivisavenezuela.com", {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+          },
+          signal: AbortSignal.timeout(6e3),
+          redirect: "error"
+        }).then((r) => r.text()).catch(() => null);
+        if (monitorHtml) {
+          const itemRegex = /\\"bcv\\"\s*:\s*([\d.]+)\s*,\s*\\"euro\\"\s*:\s*([\d.]+)\s*,\s*\\"parallel\\"\s*:\s*([\d.]+)/g;
+          let lastItem = null;
+          let match;
+          while ((match = itemRegex.exec(monitorHtml)) !== null) {
+            const bcv = parseFloat(match[1]);
+            const euro = parseFloat(match[2]);
+            const parallel = parseFloat(match[3]);
+            if (isPlausible(bcv) && isPlausible(euro) && isPlausible(parallel)) {
+              lastItem = { bcv, euro, parallel };
             }
           }
-        } catch (scrapeErr) {
-          console.error(
-            "Monitor scrape failed:",
-            scrapeErr.message || scrapeErr
-          );
+          if (lastItem) {
+            console.log("Monitor scrape provided rates:", lastItem);
+            return lastItem;
+          }
         }
-      })()
+        return null;
+      } catch (scrapeErr) {
+        console.error("Monitor scrape failed:", scrapeErr.message || scrapeErr);
+        return null;
+      }
+    })();
+    const [erApiUsd, erApiEur, scrapedUsdt, monitor] = await Promise.all([
+      erApiUsdPromise,
+      erApiEurPromise,
+      usdtPromise,
+      monitorPromise
     ]);
+    if (isPlausible(erApiUsd)) bcvUsd = erApiUsd;
+    if (isPlausible(erApiEur)) bcvEur = erApiEur;
+    console.log("er-api USD/VES:", bcvUsd, "| EUR/VES:", bcvEur);
+    if (isPlausible(scrapedUsdt)) binance = scrapedUsdt;
+    if (monitor) {
+      if (!bcvUsd) bcvUsd = monitor.bcv;
+      if (!bcvEur) bcvEur = monitor.euro;
+      if (isPlausible(monitor.parallel)) paralelo = monitor.parallel;
+    }
     if (!bcvUsd || !bcvEur) {
       const fallbackData = getRealisticFallbackData();
       return { main: fallbackData.main, bcv: fallbackData.bcv, isFallback: true };
@@ -180,15 +194,15 @@ async function fetchRates(prev) {
       monitors: {
         bcv: {
           price: bcvUsd,
-          change: pctChange(prevMain?.bcv?.price, bcvUsd)
+          change: changeVs(prevMain?.bcv, bcvUsd)
         },
         enparalelovzla: {
           price: paralelo,
-          change: pctChange(prevMain?.enparalelovzla?.price, paralelo)
+          change: changeVs(prevMain?.enparalelovzla, paralelo)
         },
         binance: {
           price: binance,
-          change: pctChange(prevMain?.binance?.price, binance)
+          change: changeVs(prevMain?.binance, binance)
         }
       }
     };
@@ -196,11 +210,11 @@ async function fetchRates(prev) {
       monitors: {
         usd: {
           price: bcvUsd,
-          change: pctChange(prevBcv?.usd?.price, bcvUsd)
+          change: changeVs(prevBcv?.usd, bcvUsd)
         },
         eur: {
           price: bcvEur,
-          change: pctChange(prevBcv?.eur?.price, bcvEur)
+          change: changeVs(prevBcv?.eur, bcvEur)
         }
       }
     };
@@ -229,7 +243,8 @@ async function refreshRates() {
       mainData: data.main,
       bcvData: data.bcv,
       timestamp: Date.now(),
-      json: serializeRates(data.main, data.bcv, data.isFallback)
+      json: serializeRates(data.main, data.bcv, data.isFallback),
+      isFallback: data.isFallback
     };
     return data;
   } finally {
@@ -239,7 +254,7 @@ async function refreshRates() {
 async function resolveJson(req) {
   const now = Date.now();
   if (cache && now - cache.timestamp < CACHE_TTL) {
-    return cache.json;
+    return { json: cache.json, isFallback: cache.isFallback };
   }
   if (cache) {
     const isCron = "x-vercel-cron" in req.headers;
@@ -247,25 +262,24 @@ async function resolveJson(req) {
       const refreshPromise = refreshRates();
       if (isCron) {
         await refreshPromise;
-        return cache.json;
+        return { json: cache.json, isFallback: cache.isFallback };
       }
       waitUntil(refreshPromise.catch(() => void 0));
-      return cache.json;
+      return { json: cache.json, isFallback: cache.isFallback };
     } catch (err) {
       console.error("Rates refresh failed, serving stale cache:", err);
-      return cache.json;
+      return { json: cache.json, isFallback: cache.isFallback };
     }
   }
   try {
     await refreshRates();
-    return cache.json;
+    return { json: cache.json, isFallback: cache.isFallback };
   } catch (err) {
     console.error("Synchronous rates fetch failed:", err);
-    return serializeRates(
-      { monitors: {} },
-      { monitors: {} },
-      true
-    );
+    return {
+      json: serializeRates({ monitors: {} }, { monitors: {} }, true),
+      isFallback: true
+    };
   }
 }
 async function handler(req, res) {
@@ -275,9 +289,12 @@ async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store");
     return res.status(405).json({ error: "Method Not Allowed" });
   }
-  res.setHeader("Cache-Control", "public, max-age=30, s-maxage=300, stale-while-revalidate=600");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  const json = await resolveJson(req);
+  const { json, isFallback } = await resolveJson(req);
+  res.setHeader(
+    "Cache-Control",
+    isFallback ? "no-store" : "public, max-age=30, s-maxage=300, stale-while-revalidate=600"
+  );
   if (isHead) {
     return res.status(200).end();
   }
