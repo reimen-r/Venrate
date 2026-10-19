@@ -24,20 +24,31 @@ const INITIAL_ALERTS: PriceAlert[] = [
   { id: 'alert-2', currencyId: 'bcvUsd', currencyName: 'BCV', condition: 'less', targetValue: 680.00, createdDate: 'Ayer' }
 ];
 
+// Per-request ceiling so a hung upstream can never leave the UI spinning.
+const FETCH_TIMEOUT_MS = 10000;
+
+// Don't hammer the API when the user flips tabs back and forth: the poll timer,
+// the visibility listener and the manual refresh can all land in the same window.
+const MIN_FETCH_GAP_MS = 15000;
+
 const pageTransition = {
-  initial: { opacity: 0, y: 20, scale: 0.98 },
-  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: [0.32, 0.72, 0, 1] } },
-  exit: { opacity: 0, y: -12, scale: 0.99, transition: { duration: 0.15, ease: [0.32, 0.72, 0, 1] } },
+  initial: { opacity: 0, y: 12, scale: 0.99 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.18, ease: [0.32, 0.72, 0, 1] } },
+  // Kept short: with AnimatePresence mode="wait" the exit animation is dead time
+  // where the incoming tab is not mounted yet.
+  exit: { opacity: 0, y: -8, scale: 0.995, transition: { duration: 0.09, ease: [0.32, 0.72, 0, 1] } },
 };
 
 const LoadingFallback = () => (
   <div className="flex items-center justify-center h-64">
     <div className="flex flex-col items-center gap-3">
-      <div className="w-8 h-8 rounded-full border-2 border-primary/30 border-t-cyan-400 animate-spin" />
+      <div className="w-8 h-8 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
       <span className="font-mono text-[10px] text-slate-600 animate-pulse">Cargando...</span>
     </div>
   </div>
 );
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
@@ -56,6 +67,7 @@ export default function App() {
   });
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const [lastFetched, setLastFetched] = useState<Date | null>(null);
+  const [isEstimated, setIsEstimated] = useState<boolean>(false);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
 
   const [isCompactView, setIsCompactView] = useState<boolean>(() => {
@@ -84,6 +96,17 @@ export default function App() {
     visible: boolean; message: string; type: 'success' | 'info' | 'error' | 'alert_triggered';
   }>({ visible: false, message: '', type: 'success' });
 
+  // Refs that let the polling effect stay stable while still reading fresh values.
+  const isOfflineRef = useRef(isOffline);
+  const inFlightRef = useRef(false);
+  const lastFetchAtRef = useRef(0);
+  const alertsRef = useRef(alerts);
+  const widgetRateIdsRef = useRef(widgetRateIds);
+
+  useEffect(() => { isOfflineRef.current = isOffline; }, [isOffline]);
+  useEffect(() => { alertsRef.current = alerts; }, [alerts]);
+  useEffect(() => { widgetRateIdsRef.current = widgetRateIds; }, [widgetRateIds]);
+
   useEffect(() => {
     const root = window.document.documentElement;
     if (isDarkMode) { root.classList.add('dark'); root.classList.remove('light'); }
@@ -102,46 +125,86 @@ export default function App() {
   }, [toast.visible]);
 
   const updateRatesFromApi = useCallback(async (showToast = false) => {
+    // Single-flight guard: the poll timer, the visibility listener and the
+    // manual refresh button can all fire within the same window.
+    if (inFlightRef.current) return;
+    if (isOfflineRef.current) return;
+    // Rate-limit bursts coming from tab switches.
+    if (Date.now() - lastFetchAtRef.current < MIN_FETCH_GAP_MS) return;
+
+    inFlightRef.current = true;
     setIsFetching(true);
-    let attempts = API_RETRY_ATTEMPTS;
-    let success = false;
-    while (attempts > 0 && !success) {
-      try {
-        const res = await fetch('/api/rates');
-        if (!res.ok) throw new Error('Error al conectar con el servidor');
-        const data = await res.json();
-        const mainData = data?.main;
-        const bcvData = data?.bcv;
-        const monitors = mainData?.monitors || {};
-        const bcvMonitors = bcvData?.monitors || {};
-        const bcvUsdPrice = bcvMonitors?.usd?.price || monitors?.bcv?.price || 685.94;
-        const bcvUsdChange = bcvMonitors?.usd?.change ?? monitors?.bcv?.change ?? 0;
-        const bcvEurPrice = bcvMonitors?.eur?.price || 783.78;
-        const bcvEurChange = bcvMonitors?.eur?.change ?? 0;
-        const binancePrice = monitors?.binance?.price || monitors?.binance_p2p?.price || 817.00;
-        const binanceChange = monitors?.binance?.change ?? monitors?.binance_p2p?.change ?? 0;
 
-        setRates(prev => prev.map(item => {
-          if (item.id === 'bcvUsd') return { ...item, rate: bcvUsdPrice, change: bcvUsdChange, lastUpdated: 'En Vivo' };
-          if (item.id === 'bcvEur') return { ...item, rate: bcvEurPrice, change: bcvEurChange, lastUpdated: 'En Vivo' };
-          if (item.id === 'binanceP2p') return { ...item, rate: binancePrice, change: binanceChange, lastUpdated: 'En Vivo' };
-          return item;
-        }));
+    try {
+      let attempts = API_RETRY_ATTEMPTS;
+      let success = false;
 
-        setLastFetched(new Date());
-        setInitialLoadComplete(true);
-        if (showToast) triggerToast('Tasas de cambio actualizadas en tiempo real', 'success');
-        success = true;
-      } catch (err: any) {
-        attempts--;
-        if (attempts > 0) await new Promise(r => setTimeout(r, API_RETRY_DELAY));
+      while (attempts > 0 && !success) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+        try {
+          const res = await fetch('/api/rates', { signal: controller.signal });
+          if (!res.ok) throw new Error(`Error al conectar con el servidor (${res.status})`);
+          const data = await res.json();
+          const mainData = data?.main;
+          const bcvData = data?.bcv;
+          const monitors = mainData?.monitors || {};
+          const bcvMonitors = bcvData?.monitors || {};
+          // When every upstream source fails the API answers with estimated
+          // values. Flag it so the UI never presents them as live rates.
+          setIsEstimated(data?.isFallback === true);
+          const bcvUsdPrice = bcvMonitors?.usd?.price || monitors?.bcv?.price || 685.94;
+          const bcvUsdChange = bcvMonitors?.usd?.change ?? monitors?.bcv?.change ?? 0;
+          const bcvEurPrice = bcvMonitors?.eur?.price || 783.78;
+          const bcvEurChange = bcvMonitors?.eur?.change ?? 0;
+          const binancePrice = monitors?.binance?.price || monitors?.binance_p2p?.price || 817.00;
+          const binanceChange = monitors?.binance?.change ?? monitors?.binance_p2p?.change ?? 0;
+
+          setRates(prev => {
+            // Keep object identity for unchanged rates so the memoized
+            // `displayedRates` and the tab components don't re-render on
+            // every poll when the upstream values are identical.
+            let changed = false;
+            const next = prev.map(item => {
+              let rate = item.rate;
+              let change = item.change;
+              if (item.id === 'bcvUsd') { rate = bcvUsdPrice; change = bcvUsdChange; }
+              else if (item.id === 'bcvEur') { rate = bcvEurPrice; change = bcvEurChange; }
+              else if (item.id === 'binanceP2p') { rate = binancePrice; change = binanceChange; }
+              else return item;
+
+              if (rate === item.rate && change === item.change) return item;
+              changed = true;
+              return { ...item, rate, change, lastUpdated: 'En Vivo' };
+            });
+            return changed ? next : prev;
+          });
+
+          setLastFetched(new Date());
+          lastFetchAtRef.current = Date.now();
+          setInitialLoadComplete(true);
+          if (showToast) triggerToast('Tasas de cambio actualizadas en tiempo real', 'success');
+          success = true;
+        } catch (err) {
+          attempts--;
+          if (attempts > 0) await sleep(API_RETRY_DELAY * attempts);
+        } finally {
+          clearTimeout(timeoutId);
+        }
       }
+      if (!success && showToast) triggerToast('Error al actualizar tasas. Inténtelo más tarde.', 'error');
+    } finally {
+      inFlightRef.current = false;
+      setIsFetching(false);
     }
-    if (!success && showToast) triggerToast('Error al actualizar tasas. Inténtelo más tarde.', 'error');
-    setIsFetching(false);
   }, [triggerToast]);
 
-  const handleRefresh = useCallback(() => updateRatesFromApi(true), [updateRatesFromApi]);
+  const handleRefresh = useCallback(() => {
+    // A manual refresh should always hit the network, even if the
+    // rate-limit window has not elapsed yet.
+    lastFetchAtRef.current = 0;
+    updateRatesFromApi(true);
+  }, [updateRatesFromApi]);
   const handleNavigateToAlerts = useCallback(() => setActiveTab('alerts'), []);
 
   useEffect(() => {
@@ -165,16 +228,21 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem('venrate-alerts', JSON.stringify(alerts)); } catch {} }, [alerts]);
   useEffect(() => { try { localStorage.setItem('venrate-intelligent-alerts', JSON.stringify(intelligentAlerts)); } catch {} }, [intelligentAlerts]);
 
+  // Polling + visibility refresh. Deliberately NOT dependent on `isOffline`:
+  // the connectivity state is read through a ref, so toggling online/offline
+  // no longer tears down the timer and fires a duplicate request.
   useEffect(() => {
     updateRatesFromApi();
     requestNotificationPermission();
     const interval = setInterval(() => {
-      if (document.visibilityState === 'visible' && !isOffline) updateRatesFromApi();
+      if (document.visibilityState === 'visible') updateRatesFromApi();
     }, AUTO_REFRESH_INTERVAL);
-    const handleVisibilityChange = () => { if (document.visibilityState === 'visible') updateRatesFromApi(); };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') updateRatesFromApi();
+    };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => { clearInterval(interval); document.removeEventListener('visibilitychange', handleVisibilityChange); };
-  }, [updateRatesFromApi, isOffline]);
+  }, [updateRatesFromApi]);
 
   // Alert tracking
   const prevRatesRef = useRef<ExchangeRate[]>(rates);
@@ -213,60 +281,55 @@ export default function App() {
   }, [triggerToast]);
 
   const handleDeleteAlert = useCallback((id: string) => {
-    const alertToDelete = alerts.find(a => a.id === id);
+    // Read the alert from a ref so the callback identity stays stable and
+    // AlertsTab doesn't re-render on unrelated state changes. The toast is
+    // fired outside the state updater (updaters must stay pure).
+    const alertToDelete = alertsRef.current.find(a => a.id === id);
     setAlerts(prev => prev.filter(a => a.id !== id));
     if (alertToDelete) triggerToast(`Alerta para ${alertToDelete.currencyName} eliminada`, 'info');
-  }, [alerts, triggerToast]);
+  }, [triggerToast]);
 
   const handleToggleIntelligentAlert = useCallback((key: keyof IntelligentAlerts) => {
-    setIntelligentAlerts(prev => {
-      triggerToast(`Preferencia de alerta inteligente modificada`, 'success');
-      return { ...prev, [key]: !prev[key] };
-    });
+    setIntelligentAlerts(prev => ({ ...prev, [key]: !prev[key] }));
+    triggerToast('Preferencia de alerta inteligente modificada', 'success');
   }, [triggerToast]);
 
   const handleToggleDarkMode = useCallback(() => {
-    setIsDarkMode(prev => {
-      triggerToast(`Modo ${!prev ? 'Oscuro' : 'Claro'} activado`, 'info');
-      return !prev;
-    });
-  }, [triggerToast]);
+    setIsDarkMode(prev => !prev);
+    triggerToast(`Modo ${isDarkMode ? 'Claro' : 'Oscuro'} activado`, 'info');
+  }, [isDarkMode, triggerToast]);
 
   const handleToggleCompactView = useCallback(() => {
-    setIsCompactView(prev => {
-      const newVal = !prev;
-      localStorage.setItem('isCompactView', JSON.stringify(newVal));
-      triggerToast(`Vista compacta ${newVal ? 'activada' : 'desactivada'}`, 'success');
-      return newVal;
-    });
-  }, [triggerToast]);
+    const newVal = !isCompactView;
+    setIsCompactView(newVal);
+    localStorage.setItem('isCompactView', JSON.stringify(newVal));
+    triggerToast(`Vista compacta ${newVal ? 'activada' : 'desactivada'}`, 'success');
+  }, [isCompactView, triggerToast]);
 
   const handleToggleEqualizedToBcv = useCallback(() => {
-    setIsEqualizedToBcv(prev => {
-      const newVal = !prev;
-      localStorage.setItem('isEqualizedToBcv', JSON.stringify(newVal));
-      triggerToast(newVal ? 'Tasas igualadas al BCV' : 'Tasas diferenciadas restauradas', 'success');
-      return newVal;
-    });
-  }, [triggerToast]);
+    const newVal = !isEqualizedToBcv;
+    setIsEqualizedToBcv(newVal);
+    localStorage.setItem('isEqualizedToBcv', JSON.stringify(newVal));
+    triggerToast(newVal ? 'Tasas igualadas al BCV' : 'Tasas diferenciadas restauradas', 'success');
+  }, [isEqualizedToBcv, triggerToast]);
 
   const handleToggleWidgetRate = useCallback((rateId: string) => {
-    setWidgetRateIds(prev => {
-      if (prev.includes(rateId)) {
-        if (prev.length <= 1) {
-          triggerToast('Debes mantener al menos una tasa en pantalla', 'error');
-          return prev;
-        }
-        const next = prev.filter(id => id !== rateId);
-        localStorage.setItem('venrate-widgets', JSON.stringify(next));
-        triggerToast('Widget de tasa ocultado', 'info');
-        return next;
+    const current = widgetRateIdsRef.current;
+    if (current.includes(rateId)) {
+      if (current.length <= 1) {
+        triggerToast('Debes mantener al menos una tasa en pantalla', 'error');
+        return;
       }
-      const next = [...prev, rateId];
+      const next = current.filter(id => id !== rateId);
       localStorage.setItem('venrate-widgets', JSON.stringify(next));
-      triggerToast('Widget de tasa agregado al inicio', 'success');
-      return next;
-    });
+      setWidgetRateIds(next);
+      triggerToast('Widget de tasa ocultado', 'info');
+      return;
+    }
+    const next = [...current, rateId];
+    localStorage.setItem('venrate-widgets', JSON.stringify(next));
+    setWidgetRateIds(next);
+    triggerToast('Widget de tasa agregado al inicio', 'success');
   }, [triggerToast]);
 
   const handleResetApp = useCallback(() => {
@@ -296,7 +359,7 @@ export default function App() {
     <div className="min-h-screen bg-background text-on-surface transition-colors pb-[calc(7rem+env(safe-area-inset-bottom,0px))] relative">
       <Background />
 
-      <TopAppBar onShare={handleShareApp} isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched} />
+      <TopAppBar onShare={handleShareApp} isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched} isEstimated={isEstimated} />
 
       <AnimatePresence>
         {isOffline && (
@@ -313,13 +376,12 @@ export default function App() {
       </AnimatePresence>
 
       <main className="pt-[calc(6rem+env(safe-area-inset-top,0px))] px-4 sm:px-5 w-full max-w-7xl mx-auto min-h-[calc(100vh-16rem)]">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="popLayout">
           <Suspense fallback={<LoadingFallback />}>
             <motion.div key={activeTab} {...pageTransition}>
               {activeTab === 'dashboard' && (
                 <DashboardTab rates={displayedRates} onTriggerToast={triggerToast} onNavigateToAlerts={handleNavigateToAlerts}
-                  isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched}
-                  isEqualizedToBcv={isEqualizedToBcv} isInitialLoading={isInitialLoading} isOffline={isOffline}
+                  isEqualizedToBcv={isEqualizedToBcv} isInitialLoading={isInitialLoading}
                   widgetRateIds={widgetRateIds} />
               )}
               {activeTab === 'history' && (

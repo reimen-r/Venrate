@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { ArrowUpDown, Calculator, TrendingDown, TrendingUp, AlertCircle, Share2, Activity, Scale, ImageIcon, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { toPng } from 'html-to-image';
 import { ExchangeRate } from '../types';
 import { AnimatedNumber } from './AnimatedNumber';
 import { SkeletonCard, SkeletonListRow } from './SkeletonCard';
@@ -20,12 +19,8 @@ interface DashboardTabProps {
   rates: ExchangeRate[];
   onTriggerToast: (message: string, type: 'success' | 'info' | 'error') => void;
   onNavigateToAlerts: () => void;
-  isFetching: boolean;
-  onRefresh: () => void;
-  lastFetched: Date | null;
   isEqualizedToBcv?: boolean;
   isInitialLoading?: boolean;
-  isOffline?: boolean;
   widgetRateIds: string[];
 }
 
@@ -59,16 +54,20 @@ const vesInputFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 0
 const formatVESInput = (v: number) => vesInputFormat.format(v);
 const parseVES = (s: string) => parseFloat(s.replace(/\./g, '').replace(',', '.'));
 
+const getSpreadLevel = (spreadPct: number) => {
+  const absSpread = Math.abs(spreadPct);
+  if (absSpread === 0) return { label: 'Sin Brecha', color: 'text-success bg-success/10 border-success/20', barColor: 'bg-emerald-400', desc: 'Las tasas están perfectamente unificadas.' };
+  if (absSpread < SPREAD_HEALTHY_THRESHOLD) return { label: 'Saludable', color: 'text-success bg-success/10 border-success/20', barColor: 'bg-emerald-400', desc: 'Brecha saludable. El mercado oficial y el libre están alineados.' };
+  if (absSpread < SPREAD_MODERATE_THRESHOLD) return { label: 'Moderado', color: 'text-warning bg-warning/10 border-warning/20', barColor: 'bg-amber-400', desc: 'Brecha de mercado estándar. Monitoree de cerca para compras/ventas importantes.' };
+  return { label: 'Elevado', color: 'text-tertiary bg-tertiary/10 border-tertiary/20', barColor: 'bg-rose-400', desc: 'Brecha amplia. Existe alta volatilidad y riesgo de desajuste de precios.' };
+};
+
 export const DashboardTab = React.memo<DashboardTabProps>(({
   rates,
   onTriggerToast,
   onNavigateToAlerts,
-  isFetching,
-  onRefresh,
-  lastFetched,
   isEqualizedToBcv = false,
   isInitialLoading = false,
-  isOffline = false,
   widgetRateIds,
 }) => {
   const [fromCurrency, setFromCurrency] = useState<string>('USD_B');
@@ -93,8 +92,14 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
     setToRaw('');
   };
 
-  const fromObj = CALCULATOR_CURRENCIES.find(c => c.id === fromCurrency) || CALCULATOR_CURRENCIES[1];
-  const toObj = CALCULATOR_CURRENCIES.find(c => c.id === toCurrency) || CALCULATOR_CURRENCIES[0];
+  const fromObj = useMemo(
+    () => CALCULATOR_CURRENCIES.find(c => c.id === fromCurrency) || CALCULATOR_CURRENCIES[1],
+    [fromCurrency],
+  );
+  const toObj = useMemo(
+    () => CALCULATOR_CURRENCIES.find(c => c.id === toCurrency) || CALCULATOR_CURRENCIES[0],
+    [toCurrency],
+  );
   const fromRate = fromObj.getRate(rates);
   const toRate = toObj.getRate(rates);
   const convertedAmount = toRate !== 0 ? (calcAmount * fromRate) / toRate : 0;
@@ -126,15 +131,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   const activeGapPct = gapBcvBinance;
   const activeGapDiff = diffBcvBinance;
 
-  const getSpreadLevel = (spreadPct: number) => {
-    const absSpread = Math.abs(spreadPct);
-    if (absSpread === 0) return { label: 'Sin Brecha', color: 'text-success bg-success/10 border-success/20', barColor: 'bg-emerald-400', desc: 'Las tasas están perfectamente unificadas.' };
-    if (absSpread < SPREAD_HEALTHY_THRESHOLD) return { label: 'Saludable', color: 'text-success bg-success/10 border-success/20', barColor: 'bg-emerald-400', desc: 'Brecha saludable. El mercado oficial y el libre están alineados.' };
-    if (absSpread < SPREAD_MODERATE_THRESHOLD) return { label: 'Moderado', color: 'text-warning bg-warning/10 border-warning/20', barColor: 'bg-amber-400', desc: 'Brecha de mercado estándar. Monitoree de cerca para compras/ventas importantes.' };
-    return { label: 'Elevado', color: 'text-tertiary bg-tertiary/10 border-tertiary/20', barColor: 'bg-rose-400', desc: 'Brecha amplia. Existe alta volatilidad y riesgo de desajuste de precios.' };
-  };
-
-  const currentLevel = getSpreadLevel(activeGapPct);
+  const currentLevel = useMemo(() => getSpreadLevel(activeGapPct), [activeGapPct]);
 
   const handleShareRate = (rateName: string, value: number, currency: string) => {
     if (navigator.share) {
@@ -155,6 +152,9 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
     if (!shareCardRef.current) return;
     setIsGeneratingImage(true);
     try {
+      // Loaded on demand: html-to-image (~34 kB) is only needed when the user
+      // actually exports the card, so it must not sit in the critical path.
+      const { toPng } = await import('html-to-image');
       const dataUrl = await toPng(shareCardRef.current, {
         cacheBust: true,
         pixelRatio: 2,
@@ -190,9 +190,10 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
     }
   };
 
-  const visibleRates = widgetRateIds
-    .map(id => rates.find(r => r.id === id))
-    .filter((r): r is ExchangeRate => !!r);
+  const visibleRates = useMemo(
+    () => widgetRateIds.map(id => rates.find(r => r.id === id)).filter((r): r is ExchangeRate => !!r),
+    [widgetRateIds, rates],
+  );
   const heroRate = visibleRates[0] || rates[0];
   const prevRateRef = useRef(heroRate.rate);
   const [heroFlash, setHeroFlash] = useState<'up' | 'down' | null>(null);
@@ -292,6 +293,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
 
               <div className="flex flex-wrap items-center gap-3">
                 <motion.span
+                  title="Cambio desde la última actualización oficial de la tasa"
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border ${
                     heroRate.change >= 0
                       ? 'text-success bg-success/10 border-success/20'
@@ -332,7 +334,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                     </div>
                     <div className="text-right">
                       <p className="font-mono text-sm font-bold text-on-surface">{r.rate.toFixed(2)}</p>
-                      <p className={`font-mono text-[10px] font-semibold ${isUp ? 'text-success' : 'text-tertiary'}`}>
+                      <p className={`font-mono text-[10px] font-semibold ${isUp ? 'text-success' : 'text-tertiary'}`} title="Cambio desde la última actualización oficial de la tasa">
                         {isUp ? '+' : ''}{r.change.toFixed(2)}%
                       </p>
                     </div>

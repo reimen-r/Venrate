@@ -1,5 +1,4 @@
-import React from 'react';
-import { Listbox } from '@headlessui/react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, Check } from 'lucide-react';
 
 export interface CurrencySelectOption {
@@ -36,6 +35,15 @@ const CurrencyIcon: React.FC<{ id: string }> = ({ id }) => {
   return <span className="text-base leading-none shrink-0">{icon.emoji}</span>;
 };
 
+/**
+ * Lightweight currency dropdown.
+ *
+ * Replaces the previous @headlessui/react <Listbox>, which pulled in
+ * @floating-ui + react-aria + react-stately (~396 kB raw / ~110 kB gzip)
+ * for a 4-option menu. This version keeps the same look & feel
+ * (emoji flags, check mark, right-aligned panel, mobile code-only label)
+ * with zero runtime dependencies.
+ */
 export const CurrencySelect: React.FC<CurrencySelectProps> = ({
   value,
   onChange,
@@ -43,47 +51,112 @@ export const CurrencySelect: React.FC<CurrencySelectProps> = ({
   excludeId,
   accent = 'default',
 }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listboxId = useId();
+
   const options = currencies.filter(c => c.id !== excludeId);
   const selected = options.find(c => c.id === value) || options[0];
+  const selectedIndex = options.findIndex(c => c.id === selected?.id);
+
+  const close = useCallback(() => {
+    setIsOpen(false);
+    setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+  }, [selectedIndex]);
+
+  // Close on outside click / focus leaving the widget.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) close();
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [isOpen, close]);
+
+  const commit = useCallback((id: string) => {
+    onChange(id);
+    setIsOpen(false);
+  }, [onChange]);
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!isOpen) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+        setIsOpen(true);
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex(i => (i + 1) % options.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex(i => (i - 1 + options.length) % options.length);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const opt = options[activeIndex];
+      if (opt) commit(opt.id);
+    } else if (e.key === 'Tab') {
+      close();
+    }
+  };
 
   return (
-    <Listbox value={value} onChange={onChange}>
-      <div className="relative">
-        <Listbox.Button
-          className={`flex items-center gap-2 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2 text-xs font-semibold outline-none cursor-pointer hover:border-primary/30 transition-all ${
-            accent === 'secondary' ? 'text-secondary' : 'text-slate-300'
-          }`}
-        >
-          {selected && <CurrencyIcon id={selected.id} />}
-          <span className="sm:hidden whitespace-nowrap font-bold">{selected?.code}</span>
-          <span className="hidden sm:inline whitespace-nowrap">{selected?.name}</span>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
-        </Listbox.Button>
+    <div ref={rootRef} className="relative" onKeyDown={handleKeyDown}>
+      <button
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? listboxId : undefined}
+        onClick={() => (isOpen ? close() : (setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0), setIsOpen(true)))}
+        className={`flex items-center gap-2 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2 text-xs font-semibold outline-none cursor-pointer hover:border-primary/30 transition-all ${
+          accent === 'secondary' ? 'text-secondary' : 'text-slate-300'
+        }`}
+      >
+        {selected && <CurrencyIcon id={selected.id} />}
+        <span className="sm:hidden whitespace-nowrap font-bold">{selected?.code}</span>
+        <span className="hidden sm:inline whitespace-nowrap">{selected?.name}</span>
+        <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
 
-        <Listbox.Options
-          transition
-          className="absolute z-30 right-0 mt-2 w-full min-w-[180px] max-w-[80vw] bg-[#12152a]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl py-1.5 shadow-2xl overflow-hidden origin-top transition duration-200 ease-out data-[closed]:scale-95 data-[closed]:opacity-0"
+      {isOpen && (
+        <ul
+          id={listboxId}
+          role="listbox"
+          aria-activedescendant={`${listboxId}-${activeIndex}`}
+          tabIndex={-1}
+          className="absolute z-30 right-0 mt-2 w-full min-w-[180px] max-w-[80vw] bg-[#12152a]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl py-1.5 shadow-2xl overflow-hidden origin-top animate-[cs-in_0.15s_ease-out]"
         >
-          {options.map(opt => {
+          {options.map((opt, idx) => {
             const isSelected = opt.id === selected?.id;
+            const isActive = idx === activeIndex;
             return (
-              <Listbox.Option
+              <li
                 key={opt.id}
-                value={opt.id}
-                className={({ active }) =>
-                  `flex items-center gap-2.5 px-3 py-2.5 text-xs cursor-pointer transition-colors ${
-                    active ? 'bg-primary/10 text-primary' : 'text-slate-300'
-                  }`
-                }
+                id={`${listboxId}-${idx}`}
+                role="option"
+                aria-selected={isSelected}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => commit(opt.id)}
+                className={`flex items-center gap-2.5 px-3 py-2.5 text-xs cursor-pointer transition-colors ${
+                  isActive ? 'bg-primary/10 text-primary' : 'text-slate-300'
+                }`}
               >
                 <CurrencyIcon id={opt.id} />
                 <span className="flex-1 whitespace-nowrap">{opt.name}</span>
                 {isSelected && <Check className="w-3.5 h-3.5 text-primary" />}
-              </Listbox.Option>
+              </li>
             );
           })}
-        </Listbox.Options>
-      </div>
-    </Listbox>
+        </ul>
+      )}
+    </div>
   );
 };

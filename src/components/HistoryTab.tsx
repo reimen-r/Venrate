@@ -3,28 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Globe } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { HistoricalDataPoint, ExchangeRate } from '../types';
 import { AnimatedNumber } from './AnimatedNumber';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-
-const CustomTooltip = ({ active, payload }: any) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="glass-strong rounded-xl p-3 text-xs shadow-xl space-y-2">
-        <p className="font-sans font-bold text-on-surface border-b border-white/[0.06] pb-1">{payload[0].payload.time}</p>
-        <div className="space-y-1.5 font-mono">
-          {payload.map((item: any) => (
-            <div key={item.dataKey} className="flex justify-between gap-4 text-[11px]">
-              <span className={`font-bold ${
-                item.dataKey === 'bcvUsd' ? 'text-success' : item.dataKey === 'bcvEur' ? 'text-blue-400' : 'text-warning'
-              }`}>{item.dataKey === 'bcvUsd' ? 'BCV DÓLAR' : item.dataKey === 'bcvEur' ? 'BCV EURO' : 'P2P USDT'}:</span>
-              <span className="text-on-surface font-bold">{item.value.toFixed(2)} Bs.</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-  return null;
-};
+import { RateChart, ChartPoint } from './RateChart';
 
 const MOCK_USD_HISTORY: HistoricalDataPoint[] = [
   { date: 'Hoy', rate: 782.50, open: 778.00, high: 785.00, low: 776.50, close: 782.50 },
@@ -118,7 +97,7 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, rates =
     return points;
   };
 
-  const chartData = useMemo(() => {
+  const chartData = useMemo<ChartPoint[]>(() => {
     if (timeframe === '24h') {
       const usd24 = generate24hData(usdDb[0].rate, 'bcvUsd');
       const eur24 = generate24hData(eurDb[0].rate, 'bcvEur');
@@ -192,32 +171,8 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, rates =
           </div>
         </div>
 
-        <div className="w-full h-56 sm:h-64 md:h-80 select-none">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="hUsdGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#34d399" stopOpacity={0.18} />
-                  <stop offset="100%" stopColor="#34d399" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="hEurGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#60a5fa" stopOpacity={0.18} />
-                  <stop offset="100%" stopColor="#60a5fa" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="hUsdtGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.18} />
-                  <stop offset="100%" stopColor="#f59e0b" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" opacity={0.03} />
-              <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fill: 'var(--color-on-surface-variant)', fontSize: 10, fontFamily: 'var(--font-mono)' }} />
-              <YAxis domain={[Math.floor(minVal - 5), Math.ceil(maxVal + 5)]} axisLine={false} tickLine={false} tick={{ fill: 'var(--color-on-surface-variant)', fontSize: 10, fontFamily: 'var(--font-mono)' }} />
-              <Tooltip content={<CustomTooltip />} />
-              <Area type="monotone" dataKey="bcvEur" stroke="#60a5fa" strokeWidth={2.5} fillOpacity={1} fill="url(#hEurGrad)" animationDuration={800} />
-              <Area type="monotone" dataKey="binanceP2p" stroke="#f59e0b" strokeWidth={2.5} fillOpacity={1} fill="url(#hUsdtGrad)" animationDuration={600} />
-              <Area type="monotone" dataKey="bcvUsd" stroke="#34d399" strokeWidth={2.5} fillOpacity={1} fill="url(#hUsdGrad)" animationDuration={1000} />
-            </AreaChart>
-          </ResponsiveContainer>
+        <div className="w-full h-56 sm:h-64 md:h-80">
+          <RateChart data={chartData} minVal={minVal} maxVal={maxVal} />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4 border-t border-white/[0.04]">

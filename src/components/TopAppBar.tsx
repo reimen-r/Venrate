@@ -7,23 +7,36 @@ interface TopAppBarProps {
   isFetching: boolean;
   onRefresh: () => void;
   lastFetched: Date | null;
+  /** True when the API could not reach any upstream and answered with estimates. */
+  isEstimated?: boolean;
 }
 
-export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetching, onRefresh, lastFetched }) => {
+// Hoisted: `toLocaleTimeString` builds a new Intl.DateTimeFormat on every call,
+// and this ran on every render of the app bar.
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const timeFormatShort = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+
+export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetching, onRefresh, lastFetched, isEstimated = false }) => {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 10);
+    let frame = 0;
+    const handleScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        setScrolled(window.scrollY > 10);
+      });
+    };
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
-  const formattedTime = lastFetched
-    ? lastFetched.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    : '—';
-  const formattedTimeShort = lastFetched
-    ? lastFetched.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : '—';
+  const formattedTime = lastFetched ? timeFormat.format(lastFetched) : '—';
+  const formattedTimeShort = lastFetched ? timeFormatShort.format(lastFetched) : '—';
 
   return (
     <motion.header
@@ -58,14 +71,14 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
             </h1>
             <div className="flex items-center gap-1.5">
               <span className="relative flex h-1.5 w-1.5 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isEstimated ? 'bg-amber-400' : 'bg-emerald-400'} opacity-75`} />
+                <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${isEstimated ? 'bg-amber-400' : 'bg-emerald-400'}`} />
               </span>
-              <span className="hidden sm:inline font-mono text-[9px] text-primary/90 uppercase tracking-widest font-semibold leading-none mt-px whitespace-nowrap">
-                EN VIVO · {formattedTime}
+              <span className={`hidden sm:inline font-mono text-[9px] uppercase tracking-widest font-semibold leading-none mt-px whitespace-nowrap ${isEstimated ? 'text-warning/90' : 'text-primary/90'}`}>
+                {isEstimated ? 'ESTIMADO' : 'EN VIVO'} · {formattedTime}
               </span>
-              <span className="sm:hidden font-mono text-[9px] text-primary/90 uppercase tracking-widest font-semibold leading-none mt-px whitespace-nowrap">
-                EN VIVO · {formattedTimeShort}
+              <span className={`sm:hidden font-mono text-[9px] uppercase tracking-widest font-semibold leading-none mt-px whitespace-nowrap ${isEstimated ? 'text-warning/90' : 'text-primary/90'}`}>
+                {isEstimated ? 'ESTIM.' : 'EN VIVO'} · {formattedTimeShort}
               </span>
             </div>
           </div>

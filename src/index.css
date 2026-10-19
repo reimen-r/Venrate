@@ -1,5 +1,93 @@
 @import "tailwindcss";
 
+/* ────────────────────────────────────
+   Self-hosted variable fonts
+   ────────────────────────────────────
+   Inter, JetBrains Mono and Space Grotesk are variable fonts: one file per
+   subset covers every weight, so 8 woff2 files replace the 68 that the
+   Google Fonts stylesheet would have served.
+
+   Benefits:
+   • No third-party DNS/TLS handshake and no render-blocking <link> to
+     fonts.googleapis.com — the @font-face rules live in the main CSS bundle.
+   • Same-origin CSS means html-to-image can read cssRules, so the shareable
+     card renders with the real brand fonts instead of system fallbacks.
+   • Only the latin / latin-ext / greek subsets are shipped.
+*/
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/inter-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/inter-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./assets/fonts/inter-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('./assets/fonts/jetbrains-mono-greek.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('./assets/fonts/jetbrains-mono-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('./assets/fonts/jetbrains-mono-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('./assets/fonts/space-grotesk-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('./assets/fonts/space-grotesk-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+
 @variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -119,7 +207,10 @@ html.light {
 .aurora-orb {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(80px);
+  /* The gradients are already soft, so a small blur is enough. A large
+     radius (80px) cost ~11 FPS while scrolling because the filter is
+     re-rasterised for a viewport-sized layer on every composite. */
+  filter: blur(32px);
   opacity: 0.4;
   will-change: transform;
 }
@@ -328,6 +419,12 @@ html.light .glass-card:hover {
   50% { transform: translateY(-6px); }
 }
 
+/* Lightweight dropdown entrance (replaces Headless UI transition) */
+@keyframes cs-in {
+  from { opacity: 0; transform: scale(0.95) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
 .animate-fade-in { animation: fade-in 0.35s ease-out; }
 .animate-slide-up { animation: slide-up 0.4s ease-out; }
 .animate-slide-down { animation: slide-down 0.35s ease-out; }
@@ -383,9 +480,9 @@ html.light .glass-card:hover {
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 @media (max-width: 768px) {
-  .aurora-orb { filter: blur(60px); }
+  .aurora-orb { filter: blur(24px); }
 }
 
 @media (max-width: 640px) {
-  .aurora-orb { filter: blur(40px); }
+  .aurora-orb { filter: blur(16px); }
 }
