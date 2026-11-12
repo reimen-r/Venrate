@@ -1,242 +1,227 @@
 <div align="center">
 
-<img src="public/logo.svg" alt="Venrate Logo" width="200" />
+<a href="https://venrate-steel.vercel.app">
+  <img src="screenshots/github-banner.png" alt="Venrate — Monitor de Divisas Venezolano" width="100%" />
+</a>
+
+<br />
 
 # Venrate
 
-### Monitor de Divisas Venezolano — BCV, Euro & Binance P2P en tiempo real
+**Monitor de divisas para Venezuela — BCV (USD / EUR) y Binance P2P (USDT) en una PWA rápida y offline-first.**
 
-<a href="https://vercel.com"><img src="https://img.shields.io/badge/deploy-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Vercel" /></a>
-<img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=white" alt="React 19" />
-<img src="https://img.shields.io/badge/PWA-ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA" />
-<img src="https://img.shields.io/badge/Tailwind-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
-<img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+<p>
+  <a href="https://venrate-steel.vercel.app"><img src="https://img.shields.io/badge/Live_App-venrate--steel.vercel.app-0ea5e9?style=for-the-badge&logo=vercel&logoColor=white" alt="Demo en vivo" /></a>
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=0f172a" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 5.8" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/PWA-Offline_Ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA Ready" />
+</p>
 
-**🌐 Live app:** [venrate-steel.vercel.app](https://venrate-steel.vercel.app)
-
----
+<p>
+  <a href="#-descripción">Descripción</a> ·
+  <a href="#-funcionalidades">Funcionalidades</a> ·
+  <a href="#-capturas-de-pantalla">Capturas</a> ·
+  <a href="#-arquitectura-y-fuentes-de-datos">Arquitectura</a> ·
+  <a href="#-rendimiento">Rendimiento</a> ·
+  <a href="#-desarrollo-local">Desarrollo local</a> ·
+  <a href="#-despliegue">Despliegue</a>
+</p>
 
 </div>
 
-## 🚀 ¿Qué es Venrate?
+---
 
-**Venrate** es un monitor de tasas de cambio venezolano que rastrea el precio del bolívar frente a las principales divisas. Consulta datos de **BCV (USD/EUR)** y **Binance P2P (USDT)**, y te ofrece una calculadora interactiva, alertas configurables con notificaciones nativas, gráficos históricos y análisis del spread entre el mercado oficial y el paralelo.
+## 📌 Descripción
 
-Diseñado como una **PWA instalable** con soporte offline — instálalo en tu teléfono y mantente informado incluso sin conexión.
+**Venrate** centraliza en una sola interfaz móvil-first la referencia oficial del **Banco Central de Venezuela (USD y EUR)** y la cotización del mercado **Binance P2P (USDT)** frente al bolívar (`VES`).
 
-> **Sobre la frescura de los datos:** el tipo P2P se actualiza continuamente, mientras que la referencia del BCV se publica una vez al día (el BCV actualiza su tasa cada ~2 días). Por eso cada tarjeta muestra el % **desde el último movimiento real** de esa tasa, y la app etiqueta sus valores como `ESTIMADO` —nunca `EN VIVO`— si ninguna fuente responde.
+Está construida como una **Progressive Web App (PWA)** ligera, instalable y pensada para redes móviles lentas o intermitentes, con énfasis en la **honestidad de los datos**:
+
+- **Estado explícito de las tasas:** la barra superior y cada tarjeta distinguen entre tasas **Consultadas** (`CONSULTA`), recuperadas desde caché offline (`GUARDADAS`) o valores de respaldo (`ESTIMADO`), junto con la hora de consulta en horario de Caracas (`America/Caracas`).
+- **Variación real por divisa:** cada indicador porcentual mide el cambio **desde el último movimiento real** de esa tasa (el BCV actualiza aproximadamente cada 2 días, mientras que el mercado P2P es intradía), evitando mostrar `+0,00 %` tras cada refresco de caché.
+- **Sin valores estimados en caché:** cuando todas las fuentes externas fallan, `/api/rates` responde con `Cache-Control: no-store` para no contaminar la caché CDN ni el historial local.
+
+---
 
 ## ✨ Funcionalidades
 
-- **📈 Tasas en vivo** — BCV (USD), BCV (EUR) y Binance P2P (USDT) con actualización automática
-- **📊 Cambio real por tasa** — Cadabadge muestra el % desde el último movimiento real de esa tasa (la del BCV se mueve cada ~2 días, no cada refresco)
-- **🧮 Calculadora** — Convierte entre VES y cualquier divisa monitoreada
-- **📊 Análisis de spread** — Medidor visual del diferencial entre mercado oficial y paralelo
-- **🔔 Alertas de precio** — Disparadores "mayor que / menor que / igual a" con notificaciones nativas del navegador y vibración
-- **🤖 Alertas inteligentes** — Fluctuaciones, resúmenes diarios y avisos de brecha BCV-paralelo (opt-in)
-- **📉 Gráficos históricos** — Gráfica de área SVG interactiva con vistas de 24 horas y 7 días
-- **📱 PWA** — Instalable en móvil y escritorio, offline-first con caché de service worker
-- **🌗 Modo oscuro / claro** — Sistema de diseño "Aurora Night" con tokens de color semánticos
-- **👁 Vista compacta** — Alterna un layout minimalista para pantallas pequeñas
-- **⚖️ Ecualización BCV** — Establece temporalmente todas las tasas al valor BCV para escenarios de precios uniformes
-- **💾 Estado persistente** — Alertas y preferencias guardadas en localStorage
-- **🛟 Estado de datos honesto** — Si ninguna fuente responde, la app marca las tasas como `ESTIMADO` en vez de presentarlas como en vivo
+### 💱 Monitor de tasas y análisis de brecha
+- **Tasas monitoreadas:** **BCV USD**, **BCV EUR** y **Binance P2P (USDT)** con actualización automática cada 60 s (solo con pestaña visible y conexión) más refresco manual.
+- **Widgets configurables:** elige desde *Ajustes* qué tasas mostrar en *Inicio* (con al menos una siempre activa).
+- **Análisis de brecha (Spread):** compara la tasa oficial frente al mercado P2P en porcentaje y en `VES` por unidad, con escala visual adaptativa más allá del 10 %.
+
+### 🧮 Calculadora y tarjeta compartible
+- **Conversión bidireccional:** convierte entre `VES`, `USD (BCV)`, `EUR (BCV)` y `USDT (P2P)` con atajo **Convertir** directo desde cada tarjeta de tasa.
+- **Formato `es-VE` preciso:** separador de miles con punto y decimales con coma; formateo al perder el foco (*on-blur*) para no interrumpir la escritura, y 4 decimales automáticos en resultados menores a `1`.
+- **Exportación como imagen:** genera tarjetas PNG (`html-to-image` cargado bajo demanda) con tipografías autoalojadas y las comparte mediante **Web Share API** (con descarga directa como respaldo).
+
+### 📉 Historial local real
+- **Observaciones del dispositivo:** registra automáticamente las consultas verificadas recibidas mientras la app está abierta (`localStorage`), filtrando estimaciones y deduplicando por divisa y timestamp del servidor en una ventana móvil de **7 días**.
+- **Gráfica SVG propia (`RateChart.tsx`):** espaciado temporal real, cortes visuales en brechas mayores a 15 minutos, interacción táctil y control deslizante nativo accesible por teclado.
+- **Desglose diario:** resumen por fecha con apertura, cierre, máximo y mínimo observados, con filtros de tendencia.
+
+### 🔔 Alertas y personalización
+- **Alertas de precio:** configura umbrales (`>`, `<`, `=`) con validación de hasta 2 decimales y prevención de duplicados; al cruzar el umbral mientras la app está abierta emite toast, notificación nativa del navegador y vibración.
+- **Preferencias persistentes:** tema oscuro/claro (**Aurora Night**), vista compacta y opción de **igualar USDT al BCV** para escenarios de precios uniformes (sin alterar el historial ni las alertas de precio subyacentes).
+
+---
 
 ## 📸 Capturas de pantalla
 
-| Dashboard | Calculadora | Historial |
-|:---------:|:-----------:|:---------:|
-| <img src="screenshots/dashboard.png" width="220" /> | <img src="screenshots/calculator.png" width="220" /> | <img src="screenshots/history.png" width="220" /> |
+| Inicio | Calculadora | Historial |
+| :---: | :---: | :---: |
+| <img src="screenshots/dashboard.png" alt="Pantalla de inicio con tasas BCV y P2P" width="240" /> | <img src="screenshots/calculator.png" alt="Calculadora bidireccional es-VE" width="240" /> | <img src="screenshots/history.png" alt="Historial de tasas con gráfica SVG" width="240" /> |
 
-| Alertas | Ajustes | |
-|:-------:|:--------:|:--------:|
-| <img src="screenshots/alerts.png" width="220" /> | <img src="screenshots/settings.png" width="220" /> | |
+| Alertas | Ajustes |
+| :---: | :---: |
+| <img src="screenshots/alerts.png" alt="Configuración de alertas de precio" width="240" /> | <img src="screenshots/settings.png" alt="Ajustes de apariencia y widgets" width="240" /> |
 
-## 🛠 Tech Stack
+---
 
-| Capa | Tecnología |
-|------|------------|
-| **Frontend** | React 19 · TypeScript · Tailwind CSS 4 · Vite |
-| **Backend** | Serverless function `/api/rates` (Vercel) · Express para dev local |
-| **Animación** | [Motion](https://motion.dev) (antes Framer Motion) |
-| **Gráficos** | SVG propio (`src/components/RateChart.tsx`) — sin librería de charts |
-| **Dropdowns** | Componente propio accesible (`role="combobox"` / `listbox` / `option`) |
-| **Tipografías** | Inter · JetBrains Mono · Space Grotesk — woff2 variables autoalojados |
-| **Compartir imagen** | [html-to-image](https://github.com/bubkoo/html-to-image) (carga diferida bajo demanda) |
-| **Iconos** | [Lucide React](https://lucide.dev) |
-| **PWA** | [vite-plugin-pwa](https://vite-pwa-org.netlify.app) + Workbox |
-| **Seguridad** | Headers de seguridad en `vercel.json` · Helmet + express-rate-limit (30 req/min) en dev local |
-| **Deploy** | [Vercel](https://vercel.com) (estático CDN + serverless) |
+## 🏗 Arquitectura y fuentes de datos
 
-### 🎨 Sistema de diseño — "Aurora Night"
+Venrate comparte exactamente la misma lógica de obtención y validación de tasas (`shared/rates.ts`) entre el servidor de desarrollo local (`server.ts`) y la función serverless de producción (`shared/vercel-handler.ts` → `api/rates.js`):
 
-- Paneles de glassmorphism (`glass`, `glass-strong`, `glass-card`)
-- Tokens de color semánticos (`text-on-surface`, `text-primary`, `text-secondary`, etc.)
-- **Oscuro por defecto**, con soporte completo de modo claro vía clase `html.light`
-- Soporte de movimiento reducido (`prefers-reduced-motion: reduce`)
-- **Tipografías:** Space Grotesk (títulos), JetBrains Mono (datos), Inter (cuerpo) — autoalojadas en `src/assets/fonts/` (woff2 variables, sin peticiones a terceros)
-- Fondo aurora animado con deriva de keyframes CSS
-
-## 🚀 Empezando
-
-### Prerrequisitos
-
-- [Node.js](https://nodejs.org) 18+
-- npm (incluido con Node)
-
-### Instalación
-
-```bash
-# Clonar el repositorio
-git clone https://github.com/reimen-r/Venrate.git
-cd Venrate
-
-# Instalar dependencias
-npm install
+```text
+Cliente PWA (React 19 + Workbox)
+   │  GET /api/rates (single-flight + timeout 10s + burst guard 15s)
+   ▼
+Endpoint /api/rates (Vercel Serverless o Express local)
+   │  Caché en memoria 5 min · Stale-While-Revalidate · JSON pre-serializado
+   ├──► open.er-api.com (/latest/USD y /latest/EUR)  ──► Primaria BCV USD / EUR
+   ├──► www.usdt.com.ve                              ──► Primaria Binance P2P (USDT)
+   └──► www.monitordedivisavenezuela.com             ──► Relleno secundario / paralelo
 ```
 
-### Desarrollo
+### Garantías del pipeline (`shared/rates.ts`)
+1. **Concurrencia total:** las 4 consultas externas se ejecutan en paralelo dentro de un único `Promise.all`, reduciendo la latencia de arranque en frío a ~6 s en el peor caso (~410 ms con fuentes calientes).
+2. **Precedencia estricta:** `open.er-api.com` (consultado por separado para USD y EUR para evitar inconsistencias internas de cruce) es la fuente primaria para BCV y nunca es sobrescrita por el scraping.
+3. **Resiliencia y seguridad SSRF:** cada petición saliente exige `AbortSignal.timeout(6000)` y `redirect: 'error'`; los valores fuera del rango plausible (**500–1500 VES**) se descartan antes de llegar a caché.
+4. **Caché inteligente:** en producción usa `public, max-age=30, s-maxage=300, stale-while-revalidate=600` y añade `X-Venrate-Cacheable: yes` para que Workbox cachee únicamente respuestas confirmadas.
 
-```bash
-npm run dev
-```
+---
 
-Abre en `http://localhost:3000`. El servidor Express proxya Vite para HMR durante el desarrollo.
+## 🛠 Stack tecnológico
 
-### Build de producción
+| Capa | Tecnología | Detalles |
+| :--- | :--- | :--- |
+| **Frontend** | React 19 · TypeScript 5.8 · Vite 6 | Code splitting por pestaña, `modulepreload` en `DashboardTab` |
+| **Estilos** | Tailwind CSS 4 (`@tailwindcss/vite`) | Sistema **Aurora Night** con tokens `@theme` y modo claro/oscuro |
+| **Animaciones** | Motion (`motion/react`) | `AnimatePresence mode="popLayout"`, soporte `prefers-reduced-motion` |
+| **Visualización y UI** | SVG propio · Combobox propio · Lucide React | Sin librerías pesadas de charts o menús |
+| **Tipografías** | Space Grotesk · JetBrains Mono · Inter | Fuentes variables `.woff2` autoalojadas (0 peticiones externas) |
+| **Exportación** | `html-to-image` | Importación dinámica solo al compartir tarjeta |
+| **PWA** | `vite-plugin-pwa` · Workbox | Precaché de assets (`latin`) + `NetworkFirst` en `/api/` |
+| **Backend / API** | Vercel Serverless · Express 4 (dev local) | Helmet, compresión y `express-rate-limit` (30 req/min en local) |
+| **Analítica** | PostHog (`posthog-js`) | Carga diferida vía `requestIdleCallback` solo si `VITE_POSTHOG_KEY` existe |
 
-```bash
-npm run build        # vite build + bundle de la función + esbuild del server Express
-npm run start        # sirve dist/ con el server Express (smoke test local)
-```
-
-`npm run build:vercel` es lo que ejecuta Vercel: `vite build` + el bundle de `api/rates.js` (sin el `dist/server.cjs`, que filtraría el código del servidor en la CDN).
-
-### Linting
-
-```bash
-npm run lint
-```
-
-Ejecuta el chequeo de tipos de TypeScript (`tsc --noEmit`).
-
-## 🔧 Variables de Entorno
-
-| Variable | Requerida | Descripción |
-|----------|-----------|-------------|
-| `PORT` | No | Puerto del servidor dev (por defecto `3000`) |
-| `VITE_POSTHOG_KEY` | No | PostHog analytics (Inicialización lazy en cliente si está definida) |
-| `WARM_URL` | Solo GitHub Action | URL del endpoint a pinguear en el keep-warm (`.../api/rates`) |
+---
 
 ## ⚡ Rendimiento
 
-La app se optimizó para arrancar y responder lo más rápido posible en móvil. Mediciones tomadas con Chromium headless a 390×844.
+Medido en Chromium headless (`390×844`):
 
-### Tamaño del bundle (gzip)
+| Métrica | Antes | Actual | Mejora |
+| :--- | ---: | ---: | :---: |
+| Chunk inicial `DashboardTab` (gzip) | 47,2 kB | **9,5 kB** | **−80 %** |
+| Chunk `HistoryTab` (gzip) | 108,8 kB | **5,9 kB** | **−95 %** |
+| Ruta crítica total (gzip) | 159,8 kB | **122,3 kB** | **−23 %** |
+| Precaché del Service Worker | 992 KiB | **657 KiB** | **−34 %** |
+| Fluidez de scroll | 46,8 FPS | **60,4 FPS** | **+29 %** |
+| Estabilización del número principal | 3,15 s | **0,52 s** | **−83 %** |
 
-| Chunk | Antes | Ahora | |
-|-------|------:|------:|---|
-| `index` (runtime) | 112,6 kB | 112,8 kB | — |
-| `DashboardTab` (pestaña inicial) | 47,2 kB | **9,5 kB** | **−80 %** |
-| `HistoryTab` | 108,8 kB | **5,9 kB** | **−95 %** |
-| `html-to-image` | dentro del chunk inicial | **5,4 kB diferido** | se carga al compartir |
-| **Ruta crítica total** | **159,8 kB** | **122,3 kB** | **−23 %** |
-| Precache del service worker | 992 KiB | **657 KiB** | −34 % |
+---
 
-### Qué lo hizo posible
+## 💻 Desarrollo local
 
-- **Cero librerías pesadas.** `@headlessui/react` arrastraba floating-ui + react-aria + react-stately (396 kB raw / ~110 kB gzip) para un menú de 4 opciones → dropdown propio. `recharts` arrastraba redux + d3 + immer (1,2 MB raw) para un gráfico → SVG propio.
-- **Tipografías autoalojadas.** Las tres familias son *variable fonts*: un archivo por subconjunto cubre todos los pesos, así que 8 woff2 reemplazan a los 68 que servía Google Fonts. Sin peticiones a terceros y `html-to-image` puede embeber las fuentes reales en la tarjeta compartida (con el CSS cross-origin de Google caía a fuentes del sistema).
-- **Carga diferida real.** `html-to-image` se importa dinámicamente al compartir; el chunk del dashboard va precargado con `modulepreload`; el resto de pestañas se precargan en idle.
-- **Transiciones sin tiempo muerto.** `AnimatePresence mode="popLayout"` monta la pestaña entrante de inmediato: **~17 ms** entre el clic y el render, sin layout shift.
-- **Una sola petición a la vez.** Guarda de *single-flight*, timeout por intento y rate-limit de ráfagas: cambiar de pestaña 8 veces seguidas = **0** llamadas extra a `/api/rates`.
-- **Renderizados que no se repiten.** `setRates` conserva la identidad de los objetos cuando el valor no cambia, así que un poll cada 60 s no dispara una cascada de re-renders.
-- **Menos rasterizado.** El blur del fondo aurora bajó de 80 px a 32 px (los degradados ya son suaves): el scroll pasó de **46,8 a 60,4 FPS**.
+### Requisitos previos
+- **Node.js** 20 o superior (recomendado Node 22 LTS)
+- **npm** (gestor único del proyecto)
 
-### Latencias medidas
-
-| Interacción | Antes | Ahora |
-|-------------|------:|------:|
-| Scroll (FPS) | 46,8 | **60,4** |
-| Número hero estabilizándose | 3,15 s | **0,52 s** |
-| Cambio de pestaña (clic → render) | — | **17 ms** |
-| Arranque en frío del endpoint | ~12 s | **~6 s** (410 ms con fuentes calientes) |
-
-## 🌐 Fuentes de Datos
-
-El endpoint `/api/rates` consulta **cuatro fuentes en paralelo** y aplica una precedencia strictta:
-
-1. **Primaria:** `open.er-api.com` para las tasas oficiales de BCV USD y EUR (fuente confiable, se actualiza 1× al día). Necesita **dos** peticiones: sus endpoints son internamente inconsistentes entre sí, así que derivar el EUR/VES desde la respuesta en USD introduce un error del 0,22 %.
-2. **Complementaria:** `monitordedivisavenezuela.com` (scraping) y `usdt.com.ve` para el mercado P2P — esta última es la fuente realmente en vivo (expone `usdtRate`, `buyRate`, `sellRate` y su propio `brecha`).
-3. **Validación de plausibilidad:** los valores fuera del rango 500–1500 VES se rechazan para evitar datos corruptos del scraping.
-4. **Caché:** caché por instancia (memoria del server / lambda caliente) de 5 minutos con [Stale-While-Revalidate](https://web.dev/stale-while-revalidate/) — las cachés expiradas se sirven al instante mientras una petición en segundo plano las refresca.
-5. **Keep-warm:** GitHub Action cada 5 min (ver Deployment) mantiene una instancia lambda tibia con datos frescos.
-6. **Honestidad del estado:** si *ninguna* fuente responde, la API devuelve valores estimados marcados con `isFallback`, se sirven **sin caché** (`Cache-Control: no-store`) y la app los etiqueta como `ESTIMADO` en vez de `EN VIVO`.
-7. **Cambio por tasa:** el porcentaje se mide desde el último movimiento real de cada tasa, no contra el refresco anterior — si no, la del BCV (que se mueve cada ~2 días) mostraría `+0,00 %` casi siempre.
-
-## 📦 Estructura del Proyecto
-
-```
-Venrate/
-├── server.ts              # Servidor Express (dev local: tsx + vite middleware)
-├── api/
-│   └── rates.js           # Serverless function /api/rates (bundle esbuild, versionado en git)
-├── shared/
-│   ├── rates.ts           # Lógica de fetching de tasas compartida (server + serverless)
-│   └── vercel-handler.ts  # Código fuente de la función serverless (se bundera a api/rates.js)
-├── src/
-│   ├── main.tsx           # Punto de entrada de React + error boundary
-│   ├── App.tsx            # Centro de estado + routing lazy por tabs
-│   ├── constants.ts       # Intervalos, umbrales, tasas de respaldo
-│   ├── types.ts           # Interfaces TypeScript
-│   ├── index.css          # Tailwind + tokens de diseño Aurora Night + @font-face
-│   ├── assets/
-│   │   └── fonts/         # woff2 variables autoalojados (latin / latin-ext / greek)
-│   ├── lib/
-│   │   ├── analytics.ts   # PostHog lazy (solo si VITE_POSTHOG_KEY está definida)
-│   │   └── notifications.ts  # API de Notificación nativa + Vibración
-│   └── components/
-│       ├── DashboardTab.tsx          # Tasas en vivo, calculadora, spread
-│       ├── CurrencySelect.tsx        # Dropdown de divisas (propio, accesible)
-│       ├── ShareableConversionCard.tsx # Tarjeta de conversión para compartir
-│       ├── HistoryTab.tsx            # Historial de tasas
-│       ├── RateChart.tsx             # Gráfica de área SVG (sin librería externa)
-│       ├── AlertsTab.tsx             # Alertas de precio + toggles inteligentes
-│       ├── SettingsTab.tsx           # Modo oscuro, vista compacta, widgets
-│       ├── TopAppBar.tsx             # Header con elevación al hacer scroll
-│       ├── BottomNavBar.tsx          # Navegación flotante
-│       ├── Background.tsx            # Animación de orbes aurora
-│       ├── AnimatedNumber.tsx        # Componente de conteo con spring
-│       ├── SkeletonCard.tsx          # Placeholder de carga
-│       └── ErrorBoundary.tsx         # Wrapper de error boundary
-└── public/
-    ├── favicon.svg
-    ├── logo.svg
-    ├── og-image.svg
-    ├── manifest.json
-    └── icon-{192,512}.png
-```
-
-## ▲ Deployment (Vercel)
-
-La app se despliega en **Vercel**: la SPA se sirve desde la CDN y `/api/rates` corre como función serverless (source en `shared/vercel-handler.ts`, bunderada a `api/rates.js` por esbuild en el buildCommand).
+### Instalación y arranque
 
 ```bash
-# Primer deploy / deploy manual
-vercel --prod
-
-# Post-deploy: configurar variable de entorno
-#   VITE_POSTHOG_KEY → Settings > Environment Variables
+git clone https://github.com/reimen-r/Venrate.git
+cd Venrate
+npm install
+npm run dev
 ```
 
-### Keep-warm (GitHub Action)
+La aplicación estará disponible en `http://localhost:3000` (enlazada en `0.0.0.0` para pruebas desde dispositivos móviles en la misma red local).
 
-El plan Hobby de Vercel solo permite crons 1x/día, así que un GitHub Action (`.github/workflows/keep-warm.yml`) hace ping a `/api/rates` cada 5 minutos para mantener la cache de tasas caliente y fresca.
+### Scripts disponibles
 
-**Configuración requerida:** en el repo de GitHub → *Settings > Secrets and variables > Actions*, crea el secreto `WARM_URL` con la URL del deploy (ej. `https://venrate-steel.vercel.app/api/rates`).
+| Comando | Descripción |
+| :--- | :--- |
+| `npm run dev` | Inicia el servidor Express + middleware de Vite en el puerto `3000` |
+| `npm run lint` | Ejecuta el chequeo estricto de tipos con TypeScript (`tsc --noEmit`) |
+| `npm run build` | Build completo local: Vite SPA + bundle de función + `dist/server.cjs` |
+| `npm run build:vercel` | Build de producción para Vercel (SPA estática + `api/rates.js`) |
+| `npm run bundle:function` | Compila `shared/vercel-handler.ts` → `api/rates.js` con esbuild |
+| `npm run start` | Sirve el build local de producción (`node dist/server.cjs`) |
+| `npm run clean` | Elimina artefactos de compilación locales (`dist/`) |
+
+### Variables de entorno
+
+Ninguna variable es obligatoria para ejecutar la aplicación en local. Consulta `.env.example`:
+
+| Variable | Entorno | Descripción |
+| :--- | :--- | :--- |
+| `PORT` | Local | Puerto del servidor Express (por defecto `3000`) |
+| `VITE_POSTHOG_KEY` | Cliente (opcional) | Clave de proyecto PostHog; si se omite, el SDK se excluye del bundle |
+| `WARM_URL` | GitHub Actions | URL completa de `/api/rates` usada por el workflow `keep-warm.yml` |
+
+---
+
+## 📁 Estructura del proyecto
+
+```text
+Venrate/
+├── api/
+│   └── rates.js                     # Función serverless empaquetada para Vercel
+├── public/
+│   ├── manifest.json                # Manifiesto PWA estático
+│   ├── favicon.svg / logo.svg       # Identidad visual y meta OpenGraph
+│   └── icon-{192,512}.png
+├── screenshots/                     # Banner y capturas de pantalla de la app
+├── shared/
+│   ├── rates.ts                     # Lógica compartida de fetching y validación de tasas
+│   └── vercel-handler.ts            # Handler serverless de /api/rates
+├── src/
+│   ├── assets/fonts/                # Fuentes variables .woff2 autoalojadas
+│   ├── components/                  # Tabs lazy (Dashboard, History, Alerts, Settings) y UI
+│   ├── lib/
+│   │   ├── analytics.ts             # Inicialización lazy de PostHog
+│   │   ├── notifications.ts         # Notificaciones nativas y vibración
+│   │   └── rateHistory.ts           # Persistencia local de observaciones reales (7 días)
+│   ├── App.tsx                      # Estado global, polling single-flight y alertas
+│   ├── constants.ts                 # Intervalos y umbrales de configuración
+│   ├── index.css                    # Tailwind CSS 4 + sistema de diseño Aurora Night
+│   ├── main.tsx                     # Entrada React + ErrorBoundary + MotionConfig
+│   └── types.ts                     # Definiciones de tipos TypeScript
+├── server.ts                        # Servidor Express para desarrollo y smoke test local
+├── vercel.json                      # Configuración de build, headers de seguridad y caché
+└── vite.config.ts                   # Configuración de Vite, PWA y preload de chunks
+```
+
+---
+
+## ▲ Despliegue
+
+El proyecto está configurado para desplegarse automáticamente en **Vercel** mediante `vercel.json`:
+
+- **Build command:** `npm run build:vercel` (genera `dist/` para el CDN y actualiza `api/rates.js`, evitando exponer el servidor Express local en el directorio público).
+- **Seguridad HTTP:** cabeceras `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` e inmutabilidad de 1 año para `/assets/*`.
+- **Keep-warm automático:** el workflow [`.github/workflows/keep-warm.yml`](.github/workflows/keep-warm.yml) realiza un ping cada 5 minutos a `/api/rates` usando el secreto `WARM_URL` de GitHub Actions para mantener la caché caliente.
+
+```bash
+# Despliegue manual a producción con Vercel CLI
+vercel --prod
+```
 
 ---
 
 <div align="center">
-  <sub>Hecho con <code>motion/react</code>, animaciones spring & mucho café ☕</sub>
+  <sub>Venrate · Monitor de Divisas para Venezuela</sub>
 </div>
