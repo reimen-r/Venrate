@@ -102,6 +102,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
   const { json, isFallback } = await resolveJson(req);
+  if (!isFallback) res.setHeader("X-Venrate-Cacheable", "yes");
 
   // Estimated rates must not be cached: the edge would keep serving
   // fabricated numbers to every user for up to 10 minutes.

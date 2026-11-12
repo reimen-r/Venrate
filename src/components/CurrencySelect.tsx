@@ -9,6 +9,7 @@ export interface CurrencySelectOption {
 
 interface CurrencySelectProps {
   value: string;
+  label: string;
   onChange: (value: string) => void;
   currencies: CurrencySelectOption[];
   excludeId?: string;
@@ -46,6 +47,7 @@ const CurrencyIcon: React.FC<{ id: string }> = ({ id }) => {
  */
 export const CurrencySelect: React.FC<CurrencySelectProps> = ({
   value,
+  label,
   onChange,
   currencies,
   excludeId,
@@ -112,12 +114,14 @@ export const CurrencySelect: React.FC<CurrencySelectProps> = ({
       <button
         type="button"
         role="combobox"
+        aria-label={`${label}: ${selected?.name ?? ""}`}
+        aria-activedescendant={isOpen ? `${listboxId}-${activeIndex}` : undefined}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
         onClick={() => (isOpen ? close() : (setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0), setIsOpen(true)))}
-        className={`flex items-center gap-2 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2 text-xs font-semibold outline-none cursor-pointer hover:border-primary/30 transition-all ${
-          accent === 'secondary' ? 'text-secondary' : 'text-slate-300'
+        className={`flex items-center gap-2 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2 text-xs font-semibold touch-min cursor-pointer hover:border-primary/30 transition-all ${
+          accent === 'secondary' ? 'text-secondary' : 'text-on-surface'
         }`}
       >
         {selected && <CurrencyIcon id={selected.id} />}
@@ -130,9 +134,9 @@ export const CurrencySelect: React.FC<CurrencySelectProps> = ({
         <ul
           id={listboxId}
           role="listbox"
-          aria-activedescendant={`${listboxId}-${activeIndex}`}
+          aria-label={label}
           tabIndex={-1}
-          className="absolute z-30 right-0 mt-2 w-full min-w-[180px] max-w-[80vw] bg-[#12152a]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl py-1.5 shadow-2xl overflow-hidden origin-top animate-[cs-in_0.15s_ease-out]"
+          className="absolute z-30 right-0 mt-2 w-full min-w-[180px] max-w-[80vw] bg-surface-bright/95 backdrop-blur-xl border border-white/[0.08] rounded-xl py-1.5 shadow-2xl overflow-hidden origin-top animate-[cs-in_0.15s_ease-out]"
         >
           {options.map((opt, idx) => {
             const isSelected = opt.id === selected?.id;
@@ -146,7 +150,7 @@ export const CurrencySelect: React.FC<CurrencySelectProps> = ({
                 onMouseEnter={() => setActiveIndex(idx)}
                 onClick={() => commit(opt.id)}
                 className={`flex items-center gap-2.5 px-3 py-2.5 text-xs cursor-pointer transition-colors ${
-                  isActive ? 'bg-primary/10 text-primary' : 'text-slate-300'
+                  isActive ? 'bg-primary/10 text-primary' : 'text-on-surface'
                 }`}
               >
                 <CurrencyIcon id={opt.id} />

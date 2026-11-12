@@ -21,6 +21,7 @@ const CACHE_TTL = 300000; // 5 minutes cache (rates don't change frequently)
  * show fabricated numbers to every user, so they are served uncached instead.
  */
 const setCacheHeaders = (res: express.Response, isFallback: boolean) => {
+  if (!isFallback) res.setHeader('X-Venrate-Cacheable', 'yes');
   if (isFallback) {
     res.setHeader('Cache-Control', 'no-store');
   } else {

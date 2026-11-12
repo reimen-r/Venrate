@@ -9,6 +9,7 @@ interface TopAppBarProps {
   lastFetched: Date | null;
   /** True when the API could not reach any upstream and answered with estimates. */
   isEstimated?: boolean;
+  isSaved: boolean;
 }
 
 // Hoisted: `toLocaleTimeString` builds a new Intl.DateTimeFormat on every call,
@@ -16,7 +17,7 @@ interface TopAppBarProps {
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const timeFormatShort = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 
-export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetching, onRefresh, lastFetched, isEstimated = false }) => {
+export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetching, onRefresh, lastFetched, isEstimated = false, isSaved }) => {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -38,6 +39,9 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
   const formattedTime = lastFetched ? timeFormat.format(lastFetched) : '—';
   const formattedTimeShort = lastFetched ? timeFormatShort.format(lastFetched) : '—';
 
+  const status = isEstimated ? 'ESTIMADO' : isSaved ? 'GUARDADAS' : lastFetched ? 'CONSULTA' : 'SIN DATOS';
+  const compactStatus = isEstimated ? 'ESTIM.' : status;
+
   return (
     <motion.header
       id="top-app-bar"
@@ -47,11 +51,11 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
           : 'bg-transparent border-transparent'
       } pt-safe`}
     >
-      <div className="flex justify-between items-center px-5 h-16 w-full max-w-7xl mx-auto">
-        <div className="flex items-center gap-3">
+      <div className="flex justify-between items-center px-3 sm:px-5 min-h-16 w-full max-w-7xl mx-auto">
+        <div className="flex min-w-0 items-center gap-2">
           <motion.div
             whileHover={{ scale: 1.05 }}
-            className="w-10 h-10 rounded-xl flex items-center justify-center border border-primary/30 bg-gradient-to-br from-primary/10 to-secondary/10"
+            className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center border border-primary/30 bg-gradient-to-br from-primary/10 to-secondary/10"
             style={{ boxShadow: '0 0 24px rgba(34,211,238,0.12)' }}
           >
             <svg viewBox="0 0 100 100" className="w-5 h-5" fill="none">
@@ -71,14 +75,14 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
             </h1>
             <div className="flex items-center gap-1.5">
               <span className="relative flex h-1.5 w-1.5 shrink-0">
-                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isEstimated ? 'bg-amber-400' : 'bg-emerald-400'} opacity-75`} />
-                <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${isEstimated ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isEstimated ? 'bg-warning' : 'bg-primary'} opacity-75`} />
+                <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${isEstimated ? 'bg-warning' : 'bg-primary'}`} />
               </span>
-              <span className={`hidden sm:inline font-mono text-[9px] uppercase tracking-widest font-semibold leading-none mt-px whitespace-nowrap ${isEstimated ? 'text-warning/90' : 'text-primary/90'}`}>
-                {isEstimated ? 'ESTIMADO' : 'EN VIVO'} · {formattedTime}
+              <span className={`hidden sm:inline font-mono text-[9px] uppercase tracking-widest font-semibold leading-none mt-px [overflow-wrap:anywhere] ${isEstimated ? 'text-warning' : 'text-primary'}`}>
+                {status} · {formattedTime}
               </span>
-              <span className={`sm:hidden font-mono text-[9px] uppercase tracking-widest font-semibold leading-none mt-px whitespace-nowrap ${isEstimated ? 'text-warning/90' : 'text-primary/90'}`}>
-                {isEstimated ? 'ESTIM.' : 'EN VIVO'} · {formattedTimeShort}
+              <span className={`sm:hidden font-mono text-[9px] uppercase tracking-widest font-semibold leading-none mt-px [overflow-wrap:anywhere] ${isEstimated ? 'text-warning' : 'text-primary'}`}>
+                {compactStatus} · {formattedTimeShort}
               </span>
             </div>
           </div>
@@ -90,7 +94,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
             onClick={onRefresh}
             disabled={isFetching}
             whileTap={{ scale: 0.9 }}
-            className={`p-2.5 rounded-xl transition-colors cursor-pointer text-slate-400 hover:text-on-surface hover:bg-white/[0.06] disabled:opacity-50 ${
+            className={`touch-min p-2.5 rounded-xl transition-colors cursor-pointer text-slate-400 hover:text-on-surface hover:bg-white/[0.06] disabled:opacity-50 ${
               isFetching ? '' : ''
             }`}
             aria-label="Actualizar tasas de cambio"
@@ -107,7 +111,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
             id="btn-share-app"
             onClick={onShare}
             whileTap={{ scale: 0.9 }}
-            className="p-2.5 rounded-xl text-slate-400 hover:text-on-surface hover:bg-white/[0.06] transition-colors cursor-pointer"
+            className="touch-min p-2.5 rounded-xl text-slate-400 hover:text-on-surface hover:bg-white/[0.06] transition-colors cursor-pointer"
             aria-label="Compartir"
           >
             <Share2 className="w-5 h-5" />

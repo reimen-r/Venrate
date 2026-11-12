@@ -74,7 +74,8 @@ export default defineConfig(() => {
               urlPattern: /^https?:\/\/.*\/api\/.*/i,
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'api-cache',
+                cacheName: 'verified-rates',
+                cacheableResponse: { headers: { 'X-Venrate-Cacheable': 'yes' } },
                 expiration: {
                   maxEntries: 50,
                   maxAgeSeconds: 60 * 60,

@@ -1,26 +1,17 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 
 export interface ChartPoint {
   time: string;
-  bcvUsd: number;
-  bcvEur: number;
-  binanceP2p: number;
+  rate: number;
+  checkedAt: number;
+  description?: string;
 }
 
 interface RateChartProps {
   data: ChartPoint[];
-  minVal: number;
-  maxVal: number;
+  currency: string;
 }
-
-type SeriesKey = 'bcvUsd' | 'bcvEur' | 'binanceP2p';
-
-const SERIES: { key: SeriesKey; label: string; color: string; duration: number }[] = [
-  { key: 'bcvEur', label: 'BCV EURO', color: '#60a5fa', duration: 0.8 },
-  { key: 'binanceP2p', label: 'P2P USDT', color: '#f59e0b', duration: 0.6 },
-  { key: 'bcvUsd', label: 'BCV DÓLAR', color: '#34d399', duration: 1.0 },
-];
 
 const PADDING = { top: 10, right: 10, bottom: 22, left: 40 };
 
@@ -52,18 +43,9 @@ function useElementSize(ref: React.RefObject<HTMLElement | null>) {
   return size;
 }
 
-/**
- * Lightweight SVG area chart.
- *
- * Replaces recharts (which pulled in redux + d3 + immer for ~1.2 MB of raw
- * JavaScript / 109 kB gzip). This renders the same three series with the same
- * gradients, grid, axes and tooltip, in a few kilobytes — so the History tab
- * opens instantly instead of downloading a charting library first.
- */
-export const RateChart: React.FC<RateChartProps> = ({ data, minVal, maxVal }) => {
+export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(wrapperRef);
-  const uid = useId().replace(/:/g, '');
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   const count = data.length;
@@ -72,12 +54,14 @@ export const RateChart: React.FC<RateChartProps> = ({ data, minVal, maxVal }) =>
   const baseY = PADDING.top + plotH;
 
   // Same breathing room the previous recharts YAxis used: [floor(min - 5), ceil(max + 5)]
-  const domainMin = Math.floor(minVal - 5);
-  const domainMax = Math.ceil(maxVal + 5);
+  const domainMin = Math.floor(Math.min(...data.map(point => point.rate)) - 5);
+  const domainMax = Math.ceil(Math.max(...data.map(point => point.rate)) + 5);
 
+  const firstTime = data[0].checkedAt;
+  const timeSpan = data[count - 1].checkedAt - firstTime;
   const xAt = useCallback(
-    (i: number) => (count > 1 ? PADDING.left + (i / (count - 1)) * plotW : PADDING.left + plotW / 2),
-    [count, plotW],
+    (i: number) => PADDING.left + (timeSpan ? (data[i].checkedAt - firstTime) / timeSpan : 0.5) * plotW,
+    [data, firstTime, timeSpan, plotW],
   );
 
   const yAt = useCallback(
@@ -89,26 +73,16 @@ export const RateChart: React.FC<RateChartProps> = ({ data, minVal, maxVal }) =>
     [domainMin, domainMax, plotH],
   );
 
-  const paths = useMemo(() => {
-    if (count === 0 || plotW <= 0 || plotH <= 0) return null;
-
-    const build = (key: SeriesKey) => {
-      let line = '';
-      for (let i = 0; i < count; i++) {
-        const x = xAt(i).toFixed(2);
-        const y = yAt(data[i][key]).toFixed(2);
-        line += `${i === 0 ? 'M' : 'L'}${x},${y}`;
-      }
-      const area = `${line}L${xAt(count - 1).toFixed(2)},${baseY}L${xAt(0).toFixed(2)},${baseY}Z`;
-      return { line, area };
-    };
-
-    return {
-      bcvEur: build('bcvEur'),
-      binanceP2p: build('binanceP2p'),
-      bcvUsd: build('bcvUsd'),
-    };
-  }, [data, count, xAt, yAt, plotW, plotH, baseY]);
+  const { line, isolated } = useMemo(() => {
+    const isolated: number[] = [];
+    const path = data.map((point, index) => {
+      const begins = index === 0 || point.checkedAt - data[index - 1].checkedAt > 15 * 60_000;
+      const ends = index === count - 1 || data[index + 1].checkedAt - point.checkedAt > 15 * 60_000;
+      if (begins && ends) isolated.push(index);
+      return `${begins ? 'M' : 'L'}${xAt(index).toFixed(2)},${yAt(point.rate).toFixed(2)}`;
+    }).join('');
+    return { line: path, isolated };
+  }, [data, count, xAt, yAt]);
 
   // Horizontal grid + Y axis ticks
   const yTicks = useMemo(() => {
@@ -124,184 +98,122 @@ export const RateChart: React.FC<RateChartProps> = ({ data, minVal, maxVal }) =>
   // X axis labels — thinned out so they never collide on narrow screens
   const xLabels = useMemo(() => {
     if (count === 0 || plotW <= 0) return [];
-    const maxLabels = plotW < 260 ? 3 : plotW < 420 ? 4 : 6;
-    const stride = Math.max(Math.ceil(count / maxLabels), 1);
-    const labels: { x: number; label: string }[] = [];
-    for (let i = 0; i < count; i += stride) {
-      labels.push({ x: xAt(i), label: data[i].time });
-    }
-    const last = labels[labels.length - 1];
-    if (last && count - 1 - Math.floor((count - 1) / stride) * stride > 0) {
-      labels.push({ x: xAt(count - 1), label: data[count - 1].time });
-    }
-    return labels;
+    return count === 1
+      ? [{ x: xAt(0), label: data[0].time }]
+      : [{ x: xAt(0), label: data[0].time }, { x: xAt(count - 1), label: data[count - 1].time }];
   }, [data, count, xAt, plotW]);
 
-  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (count === 0 || plotW <= 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = e.clientX - rect.left - PADDING.left;
-    const ratio = plotW === 0 ? 0 : relX / plotW;
-    const idx = Math.round(ratio * (count - 1));
-    setActiveIndex(Math.min(Math.max(idx, 0), count - 1));
+  const selectPoint = (event: React.MouseEvent<SVGSVGElement>) => {
+    const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
+    let nearest = 0;
+    for (let i = 1; i < count; i++) {
+      if (Math.abs(x - xAt(i)) < Math.abs(x - xAt(nearest))) nearest = i;
+    }
+    setActiveIndex(nearest);
   };
 
-  const active = activeIndex !== null ? data[activeIndex] : null;
-  const tooltipX = activeIndex !== null ? xAt(activeIndex) : 0;
+  const index = Math.min(activeIndex ?? count - 1, count - 1);
+  const active = data[index];
+  const markerX = xAt(index);
+  const pointLabel = active ? `${active.description ?? active.time} · ${active.rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} VES` : '';
 
   return (
-    <div ref={wrapperRef} className="relative w-full h-full select-none">
-      {width > 0 && height > 0 && (
-        <svg
-          width={width}
-          height={height}
-          className="overflow-visible"
-          onPointerMove={handlePointerMove}
-          onPointerLeave={() => setActiveIndex(null)}
-        >
-          <defs>
-            {SERIES.map(s => (
-              <linearGradient key={s.key} id={`grad-${uid}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={s.color} stopOpacity={0.18} />
-                <stop offset="100%" stopColor={s.color} stopOpacity={0} />
-              </linearGradient>
-            ))}
-          </defs>
-
-          {/* Horizontal grid */}
-          <g>
-            {yTicks.map((tick, i) => (
-              <line
-                key={i}
-                x1={PADDING.left}
-                x2={PADDING.left + plotW}
-                y1={tick.y}
-                y2={tick.y}
-                stroke="currentColor"
-                opacity={0.03}
-                strokeDasharray="3 3"
-              />
-            ))}
-          </g>
-
-          {/* Y axis labels */}
-          <g>
-            {yTicks.map((tick, i) => (
-              <text
-                key={i}
-                x={PADDING.left - 6}
-                y={tick.y}
-                textAnchor="end"
-                dominantBaseline="middle"
-                fill="var(--color-on-surface-variant)"
-                fontSize={10}
-                fontFamily="var(--font-mono)"
-              >
-                {tick.value.toFixed(0)}
-              </text>
-            ))}
-          </g>
-
-          {/* X axis labels */}
-          <g>
-            {xLabels.map((lbl, i) => (
-              <text
-                key={i}
-                x={lbl.x}
-                y={height - 6}
-                textAnchor={i === 0 ? 'start' : i === xLabels.length - 1 ? 'end' : 'middle'}
-                fill="var(--color-on-surface-variant)"
-                fontSize={10}
-                fontFamily="var(--font-mono)"
-              >
-                {lbl.label}
-              </text>
-            ))}
-          </g>
-
-          {/* Areas (drawn first so the strokes sit on top) */}
-          {paths && (
+    <div className="min-w-0 space-y-2">
+      <div ref={wrapperRef} className="h-48 w-full select-none sm:h-64 md:h-80">
+        {width > 0 && height > 0 && (
+          <svg
+            width={width}
+            height={height}
+            aria-hidden="true"
+            onClick={selectPoint}
+            className="cursor-crosshair"
+          >
+            {/* Horizontal grid */}
             <g>
-              {SERIES.map(s => (
-                <motion.path
-                  key={`area-${s.key}`}
-                  d={paths[s.key].area}
-                  fill={`url(#grad-${uid}-${s.key})`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.4, delay: s.duration * 0.4 }}
+              {yTicks.map((tick, i) => (
+                <line
+                  key={i}
+                  x1={PADDING.left}
+                  x2={PADDING.left + plotW}
+                  y1={tick.y}
+                  y2={tick.y}
+                  stroke="currentColor"
+                  opacity={0.03}
+                  strokeDasharray="3 3"
                 />
               ))}
             </g>
-          )}
 
-          {/* Series strokes */}
-          {paths && (
+            {/* Y axis labels */}
             <g>
-              {SERIES.map(s => (
-                <motion.path
-                  key={`line-${s.key}`}
-                  d={paths[s.key].line}
-                  fill="none"
-                  stroke={s.color}
-                  strokeWidth={2.5}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0, opacity: 0 }}
-                  animate={{ pathLength: 1, opacity: 1 }}
-                  transition={{ duration: s.duration, ease: [0.32, 0.72, 0, 1] }}
-                />
+              {yTicks.map((tick, i) => (
+                <text
+                  key={i}
+                  x={PADDING.left - 6}
+                  y={tick.y}
+                  textAnchor="end"
+                  dominantBaseline="middle"
+                  fill="var(--color-on-surface-variant)"
+                  fontSize={10}
+                  fontFamily="var(--font-mono)"
+                >
+                  {tick.value.toFixed(0)}
+                </text>
               ))}
             </g>
-          )}
 
-          {/* Hover marker */}
-          {active && (
+            {/* X axis labels */}
             <g>
-              <line
-                x1={tooltipX}
-                x2={tooltipX}
-                y1={PADDING.top}
-                y2={baseY}
-                stroke="currentColor"
-                opacity={0.08}
-                strokeDasharray="3 3"
-              />
-              {SERIES.map(s => (
-                <circle
-                  key={`dot-${s.key}`}
-                  cx={tooltipX}
-                  cy={yAt(active[s.key])}
-                  r={3.5}
-                  fill={s.color}
-                  stroke="var(--color-background)"
-                  strokeWidth={1.5}
-                />
+              {xLabels.map((lbl, i) => (
+                <text
+                  key={i}
+                  x={lbl.x}
+                  y={height - 6}
+                  textAnchor={i === 0 ? 'start' : i === xLabels.length - 1 ? 'end' : 'middle'}
+                  fill="var(--color-on-surface-variant)"
+                  fontSize={10}
+                  fontFamily="var(--font-mono)"
+                >
+                  {lbl.label}
+                </text>
               ))}
             </g>
-          )}
-        </svg>
-      )}
 
-      {/* Tooltip */}
+            <motion.path
+              d={line}
+              fill="none"
+              stroke="var(--color-primary)"
+              strokeWidth={2.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+            />
+            {isolated.map(i => (
+              <circle key={data[i].checkedAt} cx={xAt(i)} cy={yAt(data[i].rate)} r={3} fill="var(--color-primary)" />
+            ))}
+            {active && (
+              <>
+                <line x1={markerX} x2={markerX} y1={PADDING.top} y2={baseY} stroke="var(--color-outline)" strokeDasharray="3 3" />
+                <circle cx={markerX} cy={yAt(active.rate)} r={4} fill="var(--color-primary)" />
+              </>
+            )}
+          </svg>
+        )}
+      </div>
       {active && (
-        <div
-          className="pointer-events-none absolute z-10 glass-strong rounded-xl p-3 text-xs shadow-xl space-y-2"
-          style={{
-            left: `${tooltipX}px`,
-            top: `${PADDING.top}px`,
-            transform: `translate(${tooltipX > width * 0.62 ? '-100%' : '0'}, -8px) translateX(${tooltipX > width * 0.62 ? '-12px' : '12px'})`,
-          }}
-        >
-          <p className="font-sans font-bold text-on-surface border-b border-white/[0.06] pb-1 whitespace-nowrap">{active.time}</p>
-          <div className="space-y-1.5 font-mono">
-            {SERIES.map(s => (
-              <div key={s.key} className="flex justify-between gap-4 text-[11px]">
-                <span className="font-bold" style={{ color: s.color }}>{s.label}:</span>
-                <span className="text-on-surface font-bold">{active[s.key].toFixed(2)} Bs.</span>
-              </div>
-            ))}
-          </div>
+        <div className="space-y-1">
+          <p className="text-sm text-on-surface-variant">{pointLabel}</p>
+          {count > 1 && <input
+            type="range"
+            min={0}
+            max={count - 1}
+            value={index}
+            aria-label={`Punto del gráfico de ${currency}`}
+            aria-valuetext={pointLabel}
+            onChange={event => setActiveIndex(event.currentTarget.valueAsNumber)}
+            className="h-11 w-full accent-primary"
+          />}
         </div>
       )}
     </div>

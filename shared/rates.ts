@@ -5,6 +5,8 @@
 export interface RateEntry {
   price: number;
   change: number;
+  source?: string;
+  estimated?: boolean;
 }
 
 export interface MonitorsData {
@@ -296,6 +298,7 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
     if (!paralelo) {
       paralelo = parseFloat((bcvUsd * 1.1769).toFixed(2));
     }
+    const estimatedBinance = !binance;
     if (!binance) {
       binance = parseFloat((bcvUsd * 1.1911).toFixed(2));
     }
@@ -317,7 +320,9 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
         },
         binance: {
           price: binance,
-          change: changeVs(prevMain?.binance, binance),
+          change: estimatedBinance ? 0 : changeVs(prevMain?.binance?.estimated ? undefined : prevMain?.binance, binance),
+          source: estimatedBinance ? undefined : "USDT.com.ve",
+          estimated: estimatedBinance,
         },
       },
     };
@@ -327,10 +332,12 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
         usd: {
           price: bcvUsd,
           change: changeVs(prevBcv?.usd, bcvUsd),
+          source: isPlausible(erApiUsd) ? "ExchangeRate-API" : "Monitor de Divisas",
         },
         eur: {
           price: bcvEur,
           change: changeVs(prevBcv?.eur, bcvEur),
+          source: isPlausible(erApiEur) ? "ExchangeRate-API" : "Monitor de Divisas",
         },
       },
     };
@@ -347,4 +354,4 @@ export const serializeRates = (
   main: MonitorsData,
   bcv: MonitorsData,
   isFallback: boolean,
-): string => JSON.stringify({ main, bcv, isFallback });
+): string => JSON.stringify({ main, bcv, isFallback, checkedAt: Date.now() });

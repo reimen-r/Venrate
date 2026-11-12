@@ -1,6 +1,6 @@
 import React from 'react';
 import { LayoutDashboard, TrendingUp, Bell, Settings as SettingsIcon } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 
 export type TabType = 'dashboard' | 'history' | 'alerts' | 'settings';
 
@@ -19,8 +19,8 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(({ activeTab
   ];
 
   return (
-    <nav className="fixed bottom-0 w-full z-50 pb-safe px-4">
-      <div className="max-w-md mx-auto glass-strong rounded-3xl p-1.5 flex justify-around items-center">
+    <nav aria-label="Navegación principal" className="bottom-tab-bar glass-strong fixed inset-x-0 bottom-0 z-50 pb-safe pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]">
+      <div className="mx-auto grid w-full max-w-md grid-cols-4 p-1.5">
         {navItems.map((item) => {
           const IconComponent = item.icon;
           const isActive = activeTab === item.id;
@@ -28,10 +28,11 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(({ activeTab
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => onChangeTab(item.id)}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
-              className="relative flex flex-col items-center justify-center py-2 px-3 cursor-pointer outline-none flex-1"
+              className="relative flex flex-col items-center justify-center min-w-0 py-2 px-0.5 sm:px-3 cursor-pointer touch-min active:bg-primary/10 rounded-2xl"
             >
               {isActive && (
                 <motion.div
@@ -44,10 +45,11 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(({ activeTab
 
               <div className="relative z-10">
                 <IconComponent
+                  aria-hidden="true"
                   className={`w-5 h-5 transition-all duration-300 ${
                     isActive
                       ? 'text-primary stroke-[2.5px]'
-                      : 'text-slate-500 stroke-[1.8px]'
+                      : 'text-on-surface-variant stroke-[1.8px]'
                   }`}
                 />
                 {item.badge !== undefined && (
@@ -55,15 +57,15 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(({ activeTab
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     exit={{ scale: 0 }}
-                    className="absolute -top-2 -right-3 bg-rose-500 text-on-surface font-mono text-[9px] font-bold min-w-[16px] h-4 rounded-full flex items-center justify-center px-1 shadow-[0_0_10px_rgba(251,113,133,0.5)]"
+                    className="absolute -top-2 -right-3 bg-tertiary text-on-surface font-mono text-[9px] font-bold min-w-[16px] h-4 rounded-full flex items-center justify-center px-1 shadow-[0_0_10px_rgba(251,113,133,0.5)]"
                   >
                     {item.badge}
                   </motion.span>
                 )}
               </div>
               <span
-                className={`font-sans text-[10px] mt-0.5 relative z-10 transition-colors duration-300 ${
-                  isActive ? 'text-primary/90 font-semibold' : 'text-slate-500 font-medium'
+                className={`font-sans text-[10px] mt-0.5 [overflow-wrap:anywhere] relative z-10 transition-colors duration-300 ${
+                  isActive ? 'text-primary font-semibold' : 'text-on-surface-variant font-medium'
                 }`}
               >
                 {item.label}

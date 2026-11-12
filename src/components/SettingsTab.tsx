@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Moon, Sun, ChevronRight, CloudLightning, LayoutGrid, LogOut, RefreshCw, Smartphone, Scale, Bell, BellOff } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState } from 'react';
+import { Moon, Sun, Smartphone, Scale } from 'lucide-react';
+import { motion } from 'motion/react';
 import { ExchangeRate } from '../types';
 import { requestNotificationPermission, getNotificationPermission, NotificationPermission } from '../lib/notifications';
 
@@ -33,30 +33,14 @@ export const SettingsTab = React.memo<SettingsTabProps>(({
   isEqualizedToBcv, onToggleEqualizedToBcv, rates, onTriggerToast, onResetApp,
   widgetRateIds, onToggleWidgetRate,
 }) => {
-  const [syncTime, setSyncTime] = useState('Hace 2 minutos');
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [showPersonalizeModal, setShowPersonalizeModal] = useState(false);
-  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(() => getNotificationPermission());
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (showPersonalizeModal) {
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') setShowPersonalizeModal(false);
-      };
-      document.addEventListener('keydown', handleKeyDown);
-      return () => document.removeEventListener('keydown', handleKeyDown);
-    }
-  }, [showPersonalizeModal]);
-
-  const handleManualSync = () => {
-    setIsSyncing(true);
-    onTriggerToast('Estableciendo conexión segura con Venrate Cloud...', 'info');
-    setTimeout(() => { setSyncTime('Hace un momento'); setIsSyncing(false); onTriggerToast('Sincronización completada con éxito', 'success'); }, 1500);
-  };
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [requestingPermission, setRequestingPermission] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(getNotificationPermission);
 
   const handleNotificationRequest = async () => {
+    setRequestingPermission(true);
     const perm = await requestNotificationPermission();
+    setRequestingPermission(false);
     setNotifPerm(perm);
     if (perm === 'granted') onTriggerToast('Notificaciones nativas activadas', 'success');
     else if (perm === 'denied') onTriggerToast('Permiso de notificaciones denegado. Actívalo en la configuración del navegador.', 'error');
@@ -65,205 +49,103 @@ export const SettingsTab = React.memo<SettingsTabProps>(({
   };
 
   const settingsToggles = [
-    { key: 'dark', label: 'Modo Oscuro', description: isDarkMode ? 'Visibilidad nocturna mejorada activa' : 'Tema claro activo', icon: isDarkMode ? Moon : Sun, value: isDarkMode, onToggle: onToggleDarkMode, color: 'cyan' },
-    { key: 'compact', label: 'Vista Compacta', description: isCompactView ? 'Lista compacta para pantallas pequeñas activa' : 'Tarjetas detalladas en pantallas pequeñas', icon: Smartphone, value: isCompactView, onToggle: onToggleCompactView, color: 'violet' },
-    { key: 'equalize', label: 'Igualar Tasas al BCV', description: isEqualizedToBcv ? 'Todas las tasas USD igualadas a la tasa oficial BCV' : 'Tasas de cambio diferenciadas (BCV, Binance P2P)', icon: Scale, value: isEqualizedToBcv, onToggle: onToggleEqualizedToBcv, color: 'emerald' },
+    { label: 'Modo oscuro', description: isDarkMode ? 'Tema oscuro activo' : 'Tema claro activo', icon: isDarkMode ? Moon : Sun, value: isDarkMode, onToggle: onToggleDarkMode },
+    { label: 'Vista compacta', description: 'Reduce el espacio entre las secciones y tasas de Inicio.', icon: Smartphone, value: isCompactView, onToggle: onToggleCompactView },
+    { label: 'Igualar USDT al BCV', description: 'Usa la tasa USD BCV para USDT en Inicio y el conversor.', icon: Scale, value: isEqualizedToBcv, onToggle: onToggleEqualizedToBcv },
   ];
 
   return (
-    <motion.div id="settings-tab" className="space-y-8" variants={containerVariants} initial="hidden" animate="visible">
-      <motion.header className="space-y-2" variants={itemVariants}>
-        <p className="font-mono text-[11px] text-primary/70 uppercase tracking-[0.25em] font-semibold">Preferencias del Sistema</p>
+    <motion.div id="settings-tab" className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
+      <motion.header variants={itemVariants}>
         <h2 className="font-display text-3xl font-bold tracking-tight text-on-surface">Ajustes</h2>
-        <p className="font-sans text-sm text-slate-400">Gestiona tu experiencia de monitoreo cambiario</p>
       </motion.header>
 
-      <motion.div variants={itemVariants} className="space-y-3">
-        {settingsToggles.map((item) => (
-          <motion.section
-            key={item.key}
-            whileHover={{ scale: 1.005 }}
-            whileTap={{ scale: 0.995 }}
-            onClick={item.onToggle}
-            className="glass-card rounded-2xl p-5 flex items-center justify-between cursor-pointer select-none"
-          >
-            <div className="flex items-center gap-4">
-              <div className={`w-11 h-11 rounded-full flex items-center justify-center border ${
-                item.color === 'cyan' ? 'bg-primary/10 border-primary/20' :
-                item.color === 'violet' ? 'bg-secondary/10 border-secondary/20' :
-                'bg-success/10 border-success/20'
-              }`}>
-                <item.icon className={`w-5 h-5 ${
-                  item.color === 'cyan' ? 'text-primary' : item.color === 'violet' ? 'text-secondary' : 'text-success'
-                }`} />
-              </div>
-              <div>
-                <h3 className="font-sans text-sm font-bold text-on-surface">{item.label}</h3>
-                <p className="font-sans text-[11px] text-slate-500">{item.description}</p>
-              </div>
-            </div>
-            <motion.div
-              className={`w-11 h-6 rounded-full flex items-center px-0.5 transition-colors ${
-                item.value
-                  ? item.color === 'cyan' ? 'bg-primary/50' : item.color === 'violet' ? 'bg-secondary/50' : 'bg-success/50'
-                  : 'bg-white/[0.06]'
-              }`}
+      <motion.section variants={itemVariants} className="space-y-3">
+        <h3 className="font-display text-lg font-bold">Apariencia y conversión</h3>
+        <div className="divide-y divide-outline-variant/40 rounded-2xl border border-outline-variant/50 bg-surface-container-low">
+          {settingsToggles.map(item => (
+            <motion.button
+              key={item.label}
+              type="button"
+              role="switch"
+              aria-checked={item.value}
+              aria-label={item.label}
+              whileTap={{ scale: 0.99 }}
+              onClick={item.onToggle}
+              className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-left active:bg-primary/10 sm:p-4"
             >
-              <motion.div
-                className="w-4.5 h-4.5 bg-white rounded-full shadow-md"
-                animate={{ x: item.value ? 20 : 0 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 28, mass: 0.6 }}
-              />
-            </motion.div>
-          </motion.section>
-        ))}
-      </motion.div>
-
-      <motion.div variants={itemVariants} className="glass-card rounded-2xl p-5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className={`w-11 h-11 rounded-full flex items-center justify-center border shrink-0 ${
-              notifPerm === 'granted' ? 'bg-success/10 border-success/20' :
-              notifPerm === 'denied' ? 'bg-tertiary/10 border-tertiary/20' :
-              'bg-warning/10 border-warning/20'
-            }`}>
-              {notifPerm === 'granted' ? <Bell className="w-5 h-5 text-success" /> : <BellOff className="w-5 h-5 text-slate-500" />}
-            </div>
-            <div>
-              <h3 className="font-sans text-sm font-bold text-on-surface">Notificaciones del Sistema</h3>
-              <p className="font-sans text-[11px] text-slate-500">
-                {notifPerm === 'granted' && 'Notificaciones nativas activadas'}
-                {notifPerm === 'denied' && 'Permiso denegado — actívalo en el navegador'}
-                {notifPerm === 'unsupported' && 'No soportado en este navegador'}
-                {(notifPerm === 'default' || !notifPerm) && 'Activa para recibir alertas en tu escritorio'}
-              </p>
-            </div>
-          </div>
-          <motion.button
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.95 }}
-            onClick={handleNotificationRequest}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ml-4 shrink-0 ${
-              notifPerm === 'granted'
-                ? 'bg-success/10 text-success border border-success/20'
-                : 'bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20'
-            }`}
-          >
-            {notifPerm === 'granted' ? 'Activadas' : 'Activar'}
-          </motion.button>
+              <span className="flex min-w-0 flex-1 basis-44 items-start gap-2">
+                <item.icon aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="block font-semibold">{item.label}</span>
+                  <span className="block text-sm text-on-surface-variant">{item.description}</span>
+                </span>
+              </span>
+              <span aria-hidden="true" className={`flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors ${item.value ? 'justify-end bg-primary' : 'bg-surface-container-highest'}`}>
+                <span className={`h-5 w-5 rounded-full ${item.value ? 'bg-on-primary' : 'bg-on-surface'}`} />
+              </span>
+            </motion.button>
+          ))}
         </div>
-      </motion.div>
+      </motion.section>
 
-      <motion.div variants={itemVariants} className="glass-card rounded-2xl overflow-hidden divide-y divide-white/[0.04]">
-        <motion.button
-          whileHover={{ backgroundColor: 'rgba(255,255,255,0.02)' }}
-          onClick={handleManualSync}
-          disabled={isSyncing}
-          className="w-full p-5 flex items-center justify-between group cursor-pointer text-left"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 rounded-full bg-white/[0.03] flex items-center justify-center text-secondary border border-white/[0.05] shrink-0">
-              <CloudLightning className={`w-5 h-5 ${isSyncing ? 'animate-spin text-primary' : ''}`} />
-            </div>
-            <div>
-              <h3 className="font-sans text-sm font-bold text-on-surface">Sincronización Cloud</h3>
-              <p className="font-mono text-[10px] text-slate-500">Última: {syncTime}</p>
-            </div>
-          </div>
-          {isSyncing ? <RefreshCw className="w-4 h-4 text-primary animate-spin" /> : <ChevronRight className="w-4 h-4 text-slate-600 group-hover:translate-x-1 transition-transform" />}
-        </motion.button>
+      <motion.section variants={itemVariants} className="space-y-3 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-4">
+        <h3 className="font-display text-lg font-bold">Tasas de Inicio</h3>
+        <p id="widgets-help" className="text-sm text-on-surface-variant">Los cambios se guardan al instante. Mantén al menos una tasa visible.</p>
+        <div role="group" aria-label="Tasas de Inicio" aria-describedby="widgets-help" className="space-y-1">
+          {rates.map(rate => {
+            const checked = widgetRateIds.includes(rate.id);
+            return (
+              <label key={rate.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 py-1 active:bg-primary/10">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={checked && widgetRateIds.length === 1}
+                  onChange={() => onToggleWidgetRate(rate.id)}
+                  className="h-5 w-5 shrink-0 accent-primary"
+                />
+                <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{rate.name} · {rate.code}</span>
+              </label>
+            );
+          })}
+        </div>
+      </motion.section>
 
-        <motion.button
-          whileHover={{ backgroundColor: 'rgba(255,255,255,0.02)' }}
-          onClick={() => setShowPersonalizeModal(true)}
-          className="w-full p-5 flex items-center justify-between group cursor-pointer text-left"
-        >
-          <div className="flex items-center gap-4">
-            <div className="w-11 h-11 rounded-full bg-white/[0.03] flex items-center justify-center text-tertiary border border-white/[0.05] shrink-0">
-              <LayoutGrid className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-sans text-sm font-bold text-on-surface">Widgets</h3>
-              <p className="font-mono text-[10px] text-slate-500">Personalizar referencias</p>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-600 group-hover:translate-x-1 transition-transform" />
-        </motion.button>
-      </motion.div>
-
-      <motion.div variants={itemVariants} className="pt-4">
-        <motion.button
-          whileHover={{ scale: 1.01, backgroundColor: 'rgba(251,113,133,0.12)' }}
-          whileTap={{ scale: 0.98 }}
-          onClick={onResetApp}
-          className="w-full py-4 px-6 rounded-2xl glass-card border-tertiary/20 text-tertiary font-sans font-bold hover:bg-tertiary/10 transition-all cursor-pointer flex items-center justify-center gap-2"
-        >
-          <LogOut className="w-5 h-5" />
-          Reiniciar Alertas por Defecto
-        </motion.button>
-      </motion.div>
-
-      <motion.footer variants={itemVariants} className="text-center space-y-1 pb-20">
-        <p className="font-mono text-xs text-slate-600 font-semibold">Venrate <span className="text-primary">v4.2.0</span></p>
-        <p className="font-mono text-[9px] text-slate-700 uppercase tracking-[0.2em] font-bold">
-          <span className="bg-gradient-to-r from-cyan-400 via-violet-400 to-rose-400 bg-clip-text text-transparent">Enterprise Edition</span>
+      <motion.section variants={itemVariants} className="space-y-3 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-4">
+        <h3 className="font-display text-lg font-bold">Notificaciones del dispositivo</h3>
+        <p role="status" className="text-sm text-on-surface-variant">
+          {notifPerm === 'granted' && 'Permiso concedido. Venrate puede mostrar avisos del sistema mientras la app está abierta.'}
+          {notifPerm === 'denied' && 'Permiso bloqueado. Puedes cambiarlo en los permisos del sitio en el navegador.'}
+          {notifPerm === 'unsupported' && 'Este navegador no admite notificaciones del sistema.'}
+          {notifPerm === 'default' && 'Activa el permiso para recibir avisos del sistema.'}
         </p>
-      </motion.footer>
-
-      <AnimatePresence>
-        {showPersonalizeModal && (
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            onClick={() => setShowPersonalizeModal(false)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-6"
-          >
-            <motion.div
-              ref={modalRef}
-              initial={{ opacity: 0, scale: 0.92, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 10 }}
-              transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-              onClick={(e) => e.stopPropagation()}
-              className="glass-strong rounded-3xl max-w-sm w-full p-6 space-y-5 border border-primary/10"
-            >
-              <div className="space-y-1">
-                <h4 className="font-display text-base font-bold text-on-surface">Widgets</h4>
-                <p className="font-sans text-[11px] text-slate-500">Elige las tasas a mostrar en el inicio</p>
-              </div>
-              <div className="space-y-2.5">
-                {rates.map(rate => {
-                  const isChecked = widgetRateIds.includes(rate.id);
-                  return (
-                    <motion.div
-                      key={rate.id}
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => onToggleWidgetRate(rate.id)}
-                      className={`flex items-center justify-between p-3.5 rounded-xl cursor-pointer border transition-colors ${
-                        isChecked ? 'bg-primary/10 border-primary/20' : 'bg-white/[0.02] border-white/[0.04] hover:bg-white/[0.04]'
-                      }`}
-                    >
-                      <span className="font-sans text-xs font-semibold text-on-surface">{rate.name} ({rate.code})</span>
-                      <div className={`w-5 h-5 rounded-md flex items-center justify-center border ${
-                        isChecked ? 'bg-cyan-500 border-cyan-500 text-on-surface' : 'border-slate-700'
-                      }`}>
-                        {isChecked && <span className="font-bold text-[10px]">✓</span>}
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
-              <motion.button
-                whileHover={{ scale: 1.01 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setShowPersonalizeModal(false)}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-primary to-secondary text-on-surface font-sans font-semibold text-xs cursor-pointer shadow-lg"
-              >
-                Guardar
-              </motion.button>
-            </motion.div>
-          </motion.div>
+        {notifPerm === 'default' && (
+          <button type="button" onClick={handleNotificationRequest} disabled={requestingPermission}
+            className="touch-min rounded-xl border border-primary/40 px-3 py-2 text-sm font-semibold text-primary active:bg-primary/10 disabled:opacity-60">
+            {requestingPermission ? 'Esperando permiso…' : 'Activar notificaciones'}
+          </button>
         )}
-      </AnimatePresence>
+      </motion.section>
+
+      <motion.section variants={itemVariants} className="space-y-3 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-4">
+        <h3 className="font-display text-lg font-bold">Alertas guardadas</h3>
+        <p className="text-sm text-on-surface-variant">Restaurar las alertas iniciales reemplaza tus alertas de precio actuales.</p>
+        {confirmReset ? (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" autoFocus onClick={() => setConfirmReset(false)}
+              className="touch-min rounded-xl border border-outline-variant px-3 py-2 text-sm font-semibold">Cancelar</button>
+            <button type="button" onClick={() => { onResetApp(); setConfirmReset(false); }}
+              className="touch-min rounded-xl bg-tertiary px-3 py-2 text-sm font-semibold text-on-tertiary">Confirmar restauración</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirmReset(true)}
+            className="touch-min rounded-xl border border-tertiary/40 px-3 py-2 text-sm font-semibold text-tertiary active:bg-tertiary/10">Restaurar alertas iniciales</button>
+        )}
+      </motion.section>
+
+      <motion.footer variants={itemVariants} className="text-center text-xs text-on-surface-variant">
+        Venrate v4.2.0
+      </motion.footer>
     </motion.div>
   );
 });

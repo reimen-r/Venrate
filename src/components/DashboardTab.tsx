@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { ArrowUpDown, Calculator, TrendingDown, TrendingUp, AlertCircle, Share2, Activity, Scale, ImageIcon, X } from 'lucide-react';
+import { ArrowUpDown, Calculator, TrendingDown, TrendingUp, AlertCircle, Share2, Activity, Scale, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ExchangeRate } from '../types';
 import { AnimatedNumber } from './AnimatedNumber';
@@ -18,11 +18,17 @@ export const CALCULATOR_CURRENCIES = [
 interface DashboardTabProps {
   rates: ExchangeRate[];
   onTriggerToast: (message: string, type: 'success' | 'info' | 'error') => void;
-  onNavigateToAlerts: () => void;
   isEqualizedToBcv?: boolean;
   isInitialLoading?: boolean;
+  isCompactView?: boolean;
   widgetRateIds: string[];
+  lastFetched: Date | null;
 }
+
+const consultationFormat = new Intl.DateTimeFormat('es-VE', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Caracas',
+});
+const spreadFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -56,24 +62,24 @@ const parseVES = (s: string) => parseFloat(s.replace(/\./g, '').replace(',', '.'
 
 const getSpreadLevel = (spreadPct: number) => {
   const absSpread = Math.abs(spreadPct);
-  if (absSpread === 0) return { label: 'Sin Brecha', color: 'text-success bg-success/10 border-success/20', barColor: 'bg-emerald-400', desc: 'Las tasas están perfectamente unificadas.' };
-  if (absSpread < SPREAD_HEALTHY_THRESHOLD) return { label: 'Saludable', color: 'text-success bg-success/10 border-success/20', barColor: 'bg-emerald-400', desc: 'Brecha saludable. El mercado oficial y el libre están alineados.' };
-  if (absSpread < SPREAD_MODERATE_THRESHOLD) return { label: 'Moderado', color: 'text-warning bg-warning/10 border-warning/20', barColor: 'bg-amber-400', desc: 'Brecha de mercado estándar. Monitoree de cerca para compras/ventas importantes.' };
-  return { label: 'Elevado', color: 'text-tertiary bg-tertiary/10 border-tertiary/20', barColor: 'bg-rose-400', desc: 'Brecha amplia. Existe alta volatilidad y riesgo de desajuste de precios.' };
+  if (absSpread === 0) return { label: 'Sin Brecha', color: 'text-success bg-success/10 border-success/20', barColor: 'bg-success', desc: 'Las tasas están perfectamente unificadas.' };
+  if (absSpread < SPREAD_HEALTHY_THRESHOLD) return { label: 'Saludable', color: 'text-success bg-success/10 border-success/20', barColor: 'bg-success', desc: 'Brecha saludable. El mercado oficial y el libre están alineados.' };
+  if (absSpread < SPREAD_MODERATE_THRESHOLD) return { label: 'Moderado', color: 'text-warning bg-warning/10 border-warning/20', barColor: 'bg-warning', desc: 'Brecha de mercado estándar. Monitoree de cerca para compras/ventas importantes.' };
+  return { label: 'Elevado', color: 'text-tertiary bg-tertiary/10 border-tertiary/20', barColor: 'bg-tertiary', desc: 'Brecha amplia. Existe alta volatilidad y riesgo de desajuste de precios.' };
 };
 
 export const DashboardTab = React.memo<DashboardTabProps>(({
   rates,
   onTriggerToast,
-  onNavigateToAlerts,
   isEqualizedToBcv = false,
   isInitialLoading = false,
+  isCompactView = false,
   widgetRateIds,
+  lastFetched,
 }) => {
   const [fromCurrency, setFromCurrency] = useState<string>('USD_B');
   const [toCurrency, setToCurrency] = useState<string>('VES');
   const [calcAmount, setCalcAmount] = useState<number>(1);
-  const [rightPanelTab, setRightPanelTab] = useState<'spread' | 'forecast'>('spread');
   const [swapped, setSwapped] = useState(false);
   const [shareNote, setShareNote] = useState<string>('');
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
@@ -103,6 +109,13 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   const fromRate = fromObj.getRate(rates);
   const toRate = toObj.getRate(rates);
   const convertedAmount = toRate !== 0 ? (calcAmount * fromRate) / toRate : 0;
+  const amountInput = useRef<HTMLInputElement>(null);
+  const consultation = lastFetched ? `Consulta del servidor: ${consultationFormat.format(lastFetched)} (Caracas)` : '';
+  const conversionStatus = rates
+    .filter(rate => rate.code === fromObj.code || rate.code === toObj.code)
+    .map(rate => `${rate.code}: ${rate.lastUpdated.toLowerCase()}`)
+    .join(' · ');
+  const conversionContext = [conversionStatus, consultation].filter(Boolean).join(' · ');
 
   const handleSwapCurrencies = () => {
     resetVesEdit();
@@ -116,6 +129,16 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
     resetVesEdit();
     if (id === toCurrency) setToCurrency(fromCurrency);
     setFromCurrency(id);
+  };
+
+  const convertFromRate = (code: string) => {
+    const currency = CALCULATOR_CURRENCIES.find(item => item.code === code);
+    if (!currency) return;
+    handleFromChange(currency.id);
+    requestAnimationFrame(() => {
+      amountInput.current?.scrollIntoView({ block: 'center' });
+      amountInput.current?.focus({ preventScroll: true });
+    });
   };
 
   const handleToChange = (id: string) => {
@@ -132,6 +155,12 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   const activeGapDiff = diffBcvBinance;
 
   const currentLevel = useMemo(() => getSpreadLevel(activeGapPct), [activeGapPct]);
+  const spreadMax = Math.max(SPREAD_MAX_SCALE, Math.ceil(Math.abs(activeGapPct) / 5) * 5);
+  const spreadPosition = Math.min(Math.max(Math.abs(activeGapPct) / spreadMax * 100, 3), 97);
+  const spreadDescription = activeGapPct === 0
+    ? 'USDT y USD BCV tienen la misma tasa.'
+    : `USDT está ${spreadFormat.format(Math.abs(activeGapPct))} % ${activeGapPct > 0 ? 'por encima' : 'por debajo'} del USD BCV.`;
+
 
   const handleShareRate = (rateName: string, value: number, currency: string) => {
     if (navigator.share) {
@@ -170,7 +199,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
           title: 'Conversión Venrate',
-          text: shareText,
+          text: [shareText, conversionContext].filter(Boolean).join(" · "),
           files: [file],
         });
       } else {
@@ -223,37 +252,20 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   }
 
   return (
-    <motion.div id="dashboard-tab" className="space-y-10" variants={containerVariants} initial="hidden" animate="visible">
+    <motion.div id="dashboard-tab" className={isCompactView ? "space-y-4" : "space-y-6"} variants={containerVariants} initial="hidden" animate="visible">
       <motion.header className="flex flex-col md:flex-row md:items-end justify-between gap-5" variants={itemVariants}>
         <div className="space-y-1.5">
-          <p className="font-mono text-[11px] text-primary/70 uppercase tracking-[0.25em] font-semibold">
-            Mercado en Vivo
-          </p>
-          <h2 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-[#eaecfa]">
+          <h2 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-on-surface">
             Tasas de Cambio
           </h2>
         </div>
-        <motion.div
-          className="flex items-center gap-2.5 px-5 py-2.5 rounded-full glass border border-primary/10"
-          variants={itemVariants}
-        >
-          <motion.span
-            animate={{ scale: [1, 1.4, 1] }}
-            transition={{ repeat: Infinity, duration: 2.2, ease: 'easeInOut' }}
-            className="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"
-            style={{ boxShadow: '0 0 10px rgba(52,211,153,0.5)' }}
-          />
-          <span className="font-mono text-[10px] uppercase font-bold tracking-widest text-success/90">
-            Mercado Abierto
-          </span>
-        </motion.div>
       </motion.header>
 
       {isEqualizedToBcv && (
         <motion.div variants={itemVariants} className="glass-card rounded-2xl p-5 flex gap-4 text-primary/90">
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h4 className="font-sans text-sm font-bold text-[#eaecfa]">Modo Tasa Única BCV Activo</h4>
+            <h4 className="font-sans text-sm font-bold text-on-surface">Modo Tasa Única BCV Activo</h4>
             <p className="font-sans text-xs text-slate-400 leading-relaxed">
               Para simplificar su facturación, todas las tasas de USD han sido igualadas a la tasa oficial del Banco Central de Venezuela.
             </p>
@@ -263,30 +275,24 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
 
       <motion.div variants={itemVariants}>
         <div
-          className={`glass-card rounded-3xl p-6 md:p-8 relative overflow-hidden transition-colors ${
+          className={`bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 md:p-8 relative transition-colors ${
             heroFlash === 'up' ? 'animate-ticker-flash-green' : heroFlash === 'down' ? 'animate-ticker-flash-red' : ''
           }`}
         >
-          <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
-          <div className="absolute -left-8 -bottom-8 w-36 h-36 rounded-full bg-secondary/8 blur-3xl pointer-events-none" />
-
-          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-6">
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-[10px] text-primary/80 uppercase tracking-[0.3em] font-bold bg-primary/10 px-3 py-1 rounded-full border border-primary/20">
-                  PRINCIPAL
-                </span>
-                <span className="font-mono text-[10px] text-slate-500">
-                  {heroRate.id === 'binanceP2p' ? 'Binance P2P · USDT' : 'Banco Central de Venezuela'}
-                </span>
+          <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="min-w-0 space-y-3 lg:col-span-2">
+              <div>
+                <p className="font-display text-base font-semibold">{heroRate.name}</p>
+                <p className="text-xs text-on-surface-variant">{[heroRate.source, heroRate.lastUpdated].filter(Boolean).join(' · ')}</p>
+                {consultation && <p className="text-xs text-on-surface-variant">{consultation}</p>}
               </div>
 
               <div className="space-y-2">
                 <AnimatedNumber
                   value={heroRate.rate}
-                  className="font-display text-5xl md:text-7xl font-bold tracking-tight text-on-surface"
+                  className="font-display text-[clamp(2rem,10vw,4.5rem)] font-bold tracking-tight text-on-surface"
                 />
-                <p className="font-mono text-sm text-slate-400">
+                <p className="font-mono text-sm text-on-surface-variant [overflow-wrap:anywhere]">
                   VES / {heroRate.code}
                 </p>
               </div>
@@ -303,9 +309,15 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                   {heroRate.change >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
                   <span className="font-mono">{heroRate.change >= 0 ? '+' : ''}{heroRate.change.toFixed(2)}%</span>
                 </motion.span>
+                <button type="button" aria-label={`Convertir desde ${heroRate.name}`}
+                  onClick={() => convertFromRate(heroRate.code)}
+                  className="touch-min rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-on-primary active:opacity-80">
+                  Convertir
+                </button>
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.92 }}
+                  aria-label={`Compartir tasa ${heroRate.name}`}
                   onClick={() => handleShareRate(heroRate.name, heroRate.rate, heroRate.code)}
                   className="p-2.5 touch-min rounded-full bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 hover:text-on-surface transition-colors cursor-pointer"
                 >
@@ -314,12 +326,12 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </div>
             </div>
 
-            <div className="flex flex-col gap-3 justify-center">
+            <div className="min-w-0 flex flex-col divide-y divide-outline-variant/40 justify-center">
               {visibleRates.slice(1).map(r => {
                 const isUp = r.change >= 0;
                 return (
-                  <div key={r.id} className="flex items-center justify-between p-3 rounded-xl bg-white/[0.02] border border-white/[0.04] hover:bg-white/[0.04] transition-colors cursor-pointer">
-                    <div className="flex items-center gap-2.5">
+                  <div key={r.id} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${isCompactView ? "py-1" : "py-2.5"}`}>
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-bold ${
                         r.id === 'binanceP2p'
                           ? 'bg-warning/15 text-warning border border-warning/20'
@@ -328,8 +340,8 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                         {r.code}
                       </span>
                       <div>
-                        <p className="font-sans text-xs font-semibold text-[#eaecfa]">{r.name}</p>
-                        <p className="font-mono text-[10px] text-slate-500">{r.lastUpdated}</p>
+                        <p className="font-sans text-xs font-semibold text-on-surface">{r.name}</p>
+                        <p className="font-mono text-xs text-on-surface-variant [overflow-wrap:anywhere]">{[r.source, r.lastUpdated].filter(Boolean).join(" · ")}</p>
                       </div>
                     </div>
                     <div className="text-right">
@@ -338,6 +350,11 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                         {isUp ? '+' : ''}{r.change.toFixed(2)}%
                       </p>
                     </div>
+                    <button type="button" aria-label={`Convertir desde ${r.name}`}
+                      onClick={() => convertFromRate(r.code)}
+                      className="touch-min rounded-xl border border-outline-variant px-2 py-1 text-xs font-semibold text-primary active:bg-primary/10">
+                      Convertir
+                    </button>
                   </div>
                 );
               })}
@@ -347,9 +364,9 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
       </motion.div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-        <motion.section variants={itemVariants} className="lg:col-span-3 glass-card rounded-3xl p-6 md:p-8 space-y-6">
+        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 md:p-8 space-y-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <motion.div
                 whileHover={{ scale: 1.05, rotate: 5 }}
                 className="w-11 h-11 rounded-xl bg-secondary/10 flex items-center justify-center border border-secondary/20"
@@ -357,17 +374,17 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                 <Calculator className="text-secondary w-5 h-5" />
               </motion.div>
               <div>
-                <h3 className="font-display text-lg font-bold text-on-surface">Conversor Cambiario</h3>
-                <p className="font-sans text-[11px] text-slate-500">Calculadora bidireccional en tiempo real</p>
+                <h3 className="font-display text-lg font-bold text-on-surface [overflow-wrap:anywhere]">Conversor Cambiario</h3>
               </div>
             </div>
           </div>
 
           <div className="space-y-5">
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-mono text-[10px] text-slate-500 tracking-wider font-semibold uppercase">De</label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="conversion-from" className="font-mono text-[10px] text-on-surface-variant tracking-wider font-semibold uppercase">De</label>
                 <CurrencySelect
+                  label="Moneda de origen"
                   value={fromCurrency}
                   onChange={handleFromChange}
                   currencies={CALCULATOR_CURRENCIES}
@@ -375,6 +392,9 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </div>
               <div className="relative">
                 <input
+                  id="conversion-from"
+                  ref={amountInput}
+                  aria-label="Monto de origen"
                   type={fromObj.code === 'VES' ? 'text' : 'number'}
                   step={fromObj.code === 'VES' ? undefined : '0.01'}
                   inputMode={fromObj.code === 'VES' ? 'decimal' : undefined}
@@ -399,12 +419,9 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                       setCalcAmount(isNaN(n) ? 0 : n);
                     }
                   }}
-                  className="w-full bg-white/[0.02] border border-white/[0.06] rounded-2xl px-5 py-4 font-mono text-2xl text-on-surface outline-none focus:border-primary/30 transition-all placeholder:text-slate-700"
+                  className="min-w-0 w-full bg-surface-container-lowest border border-outline-variant rounded-2xl px-3 py-3 font-mono text-xl text-on-surface focus:border-primary transition-colors placeholder:text-on-surface-variant"
                   placeholder={fromObj.code === 'VES' ? '0,00' : '0.00'}
                 />
-                <div className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs bg-white/[0.04] px-3 py-1.5 rounded-xl border border-white/[0.05]">
-                  {fromObj.code}
-                </div>
               </div>
             </div>
 
@@ -423,9 +440,10 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="font-mono text-[10px] text-slate-500 tracking-wider font-semibold uppercase">A</label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="conversion-to" className="font-sans text-sm text-on-surface-variant font-semibold">Resultado</label>
                 <CurrencySelect
+                  label="Moneda de destino"
                   value={toCurrency}
                   onChange={handleToChange}
                   currencies={CALCULATOR_CURRENCIES}
@@ -434,6 +452,9 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </div>
               <div className="relative">
                 <input
+                  id="conversion-to"
+                  aria-describedby="conversion-context"
+                  aria-label="Monto de destino"
                   type={toObj.code === 'VES' ? 'text' : 'number'}
                   step={toObj.code === 'VES' ? undefined : '0.01'}
                   inputMode={toObj.code === 'VES' ? 'decimal' : undefined}
@@ -460,47 +481,68 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                       }
                     }
                   }}
-                  className="w-full bg-white/[0.02] border border-white/[0.06] rounded-2xl px-5 py-4 font-mono text-2xl text-on-surface outline-none focus:border-primary/30 transition-all placeholder:text-slate-700"
+                  className="min-w-0 w-full bg-primary/10 border border-primary/30 rounded-2xl px-3 py-3 font-mono text-2xl font-semibold text-on-surface focus:border-primary transition-colors placeholder:text-on-surface-variant"
                   placeholder={toObj.code === 'VES' ? '0,00' : '0.00'}
                 />
-                <div className="absolute right-5 top-1/2 -translate-y-1/2 text-secondary font-bold text-xs bg-secondary/10 px-3 py-1.5 rounded-xl border border-secondary/15">
-                  {toObj.code}
-                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2 items-center">
-              <span className="text-[10px] font-mono text-slate-600 uppercase tracking-wider mr-1">Preajustes:</span>
-              {fromObj.code === 'VES'
-                ? [500, 1000, 2000, 5000].map(v => (
-                    <motion.button key={v} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }} onClick={() => setCalcAmount(v)}
-                      className="px-3 py-1.5 text-xs font-mono font-bold bg-white/[0.03] hover:bg-primary/20 hover:text-primary/90 rounded-xl border border-white/[0.05] transition-colors text-slate-400 cursor-pointer">
-                      Bs {v.toLocaleString('es-VE')}
-                    </motion.button>
-                  ))
-                : [10, 50, 100, 500].map(v => (
-                    <motion.button key={v} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }} onClick={() => setCalcAmount(v)}
-                      className="px-3 py-1.5 text-xs font-mono font-bold bg-white/[0.03] hover:bg-primary/20 hover:text-primary/90 rounded-xl border border-white/[0.05] transition-colors text-slate-400 cursor-pointer">
-                      {fromObj.code === 'EUR' ? '€' : '$'}{v}
-                    </motion.button>
-                  ))}
-              <motion.button
-                whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }}
+            <p id="conversion-context" className="text-xs text-on-surface-variant [overflow-wrap:anywhere]">{conversionContext}</p>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!Number.isFinite(convertedAmount) || convertedAmount === 0}
+                onClick={async () => {
+                  const amount = toObj.code === 'VES'
+                    ? formatVES(convertedAmount)
+                    : convertedAmount.toFixed(Math.abs(convertedAmount) < 1 ? 4 : 2);
+                  try {
+                    await navigator.clipboard.writeText(`${amount} ${toObj.code}`);
+                    onTriggerToast('Resultado copiado', 'success');
+                  } catch {
+                    onTriggerToast('No se pudo copiar el resultado', 'error');
+                  }
+                }}
+                className="touch-min rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary active:opacity-80 disabled:opacity-50"
+              >
+                Copiar resultado
+              </button>
+              <button
+                type="button"
                 onClick={() => { setShareNote(''); setShowShareModal(true); }}
                 disabled={calcAmount === 0}
-                className="px-3.5 py-1.5 text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 rounded-xl border border-primary/15 transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                className="touch-min rounded-xl border border-outline-variant px-4 py-2 text-sm font-semibold text-on-surface active:bg-primary/10 disabled:opacity-50"
               >
-                <ImageIcon className="w-3 h-3 inline mr-1" />
-                Compartir
-              </motion.button>
-              <motion.button
-                whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }}
-                onClick={() => { setCalcAmount(0); onTriggerToast('Campos vaciados', 'info'); }}
-                className="ml-auto px-3 py-1 text-xs font-semibold bg-tertiary/10 text-tertiary hover:bg-tertiary/20 rounded-xl border border-tertiary/15 transition-colors cursor-pointer"
-              >
-                Limpiar
-              </motion.button>
+                Compartir imagen
+              </button>
             </div>
+
+            <details className="rounded-xl border border-outline-variant/50 px-3 py-2">
+              <summary className="cursor-pointer text-sm font-semibold text-on-surface-variant">Montos rápidos y limpieza</summary>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {fromObj.code === 'VES'
+                  ? [500, 1000, 2000, 5000].map(v => (
+                      <motion.button key={v} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }} onClick={() => setCalcAmount(v)}
+                        className="touch-min px-3 py-1.5 text-xs font-mono font-bold bg-white/[0.03] hover:bg-primary/20 hover:text-primary/90 rounded-xl border border-white/[0.05] transition-colors text-on-surface-variant cursor-pointer">
+                        Bs {v.toLocaleString('es-VE')}
+                      </motion.button>
+                    ))
+                  : [10, 50, 100, 500].map(v => (
+                      <motion.button key={v} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }} onClick={() => setCalcAmount(v)}
+                        className="touch-min px-3 py-1.5 text-xs font-mono font-bold bg-white/[0.03] hover:bg-primary/20 hover:text-primary/90 rounded-xl border border-white/[0.05] transition-colors text-on-surface-variant cursor-pointer">
+                        {fromObj.code === 'EUR' ? '€' : '$'}{v}
+                      </motion.button>
+                    ))}
+                <motion.button
+                  whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.9 }}
+                  onClick={() => { setCalcAmount(0); onTriggerToast('Campos vaciados', 'info'); }}
+                  className="touch-min px-3 py-1 text-xs font-semibold bg-tertiary/10 text-tertiary hover:bg-tertiary/20 rounded-xl border border-tertiary/15 transition-colors cursor-pointer"
+                >
+                  Limpiar
+                </motion.button>
+              </div>
+            </details>
 
             <div className="p-3 bg-white/[0.02] rounded-xl border border-white/[0.04] flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-mono text-slate-500">
               <span>1 {fromObj.code}</span>
@@ -511,77 +553,43 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
           </div>
         </motion.section>
 
-        <motion.section variants={itemVariants} className="lg:col-span-2 glass-card rounded-3xl p-6 md:p-8 flex flex-col justify-between space-y-4 sm:space-y-6">
+        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 md:p-8 flex flex-col justify-between space-y-4 sm:space-y-6">
           <div className="flex items-center justify-between border-b border-white/[0.04] pb-4">
-            <div className="flex bg-white/[0.03] rounded-xl p-1 gap-1">
-              {(['spread', 'forecast'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setRightPanelTab(tab)}
-                  className={`relative px-4 py-2 rounded-[10px] text-[11px] font-bold tracking-wide uppercase transition-colors cursor-pointer ${
-                    rightPanelTab === tab ? 'text-on-surface' : 'text-slate-500 hover:text-slate-300'
-                  }`}
-                >
-                  {rightPanelTab === tab && (
-                    <motion.div layoutId="analysis-pill" className="absolute inset-1 rounded-[8px] bg-gradient-to-r from-primary/20 to-secondary/15 border border-primary/15" transition={{ type: 'spring', stiffness: 400, damping: 28 }} />
-                  )}
-                  <span className="relative z-10">{tab === 'spread' ? 'Brecha' : 'Proyección'}</span>
-                </button>
-              ))}
-            </div>
-            <motion.div animate={{ scale: [1, 1.15, 1] }} transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
+            <h3 className="font-display text-lg font-bold">Brecha</h3>
+            <div aria-hidden="true"
               className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center border border-primary/20">
               <Activity className="w-4 h-4 text-primary" />
-            </motion.div>
+            </div>
           </div>
 
-          {rightPanelTab === 'spread' ? (
             <div className="space-y-5 flex-1 flex flex-col justify-between">
               <div className="space-y-4">
-                <div>
-                  <h4 className="font-display text-base font-bold text-on-surface">Monitor de Diferencial</h4>
-                  <p className="font-sans text-[11px] text-slate-500">Diferencia BCV Oficial vs. Binance P2P</p>
-                </div>
-
-                <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/[0.04] space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] text-slate-500 uppercase tracking-wider">BCV vs Binance P2P</span>
-                    <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold border ${currentLevel.color}`}>
-                      {currentLevel.label}
-                    </span>
-                  </div>
-
-                  <div className="flex items-baseline gap-3">
-                    <span className="font-display text-3xl font-extrabold text-on-surface">
-                      {isEqualizedToBcv ? '0.00%' : `${activeGapPct >= 0 ? '+' : ''}${activeGapPct.toFixed(2)}%`}
-                    </span>
-                    <span className="font-mono text-[11px] text-slate-500">
-                      Δ {isEqualizedToBcv ? '0.00' : `${activeGapDiff >= 0 ? '+' : ''}${activeGapDiff.toFixed(2)}`} VES
-                    </span>
-                  </div>
+                <div className="space-y-3">
+                  <p className="font-display text-lg font-bold text-on-surface">{spreadDescription}</p>
+                  <p className="text-sm text-on-surface-variant">{spreadFormat.format(Math.abs(activeGapDiff))} VES de diferencia por unidad</p>
 
                   <div className="space-y-1.5">
                     <div className="w-full h-2 rounded-full bg-white/[0.04] overflow-hidden relative">
                       <div className="absolute inset-0 flex">
-                        <div className="w-[20%] h-full bg-success/20" />
-                        <div className="w-[40%] h-full bg-warning/20" />
-                        <div className="w-[40%] h-full bg-tertiary/20" />
+                        <div className="h-full bg-success/20" style={{ width: `${SPREAD_HEALTHY_THRESHOLD / spreadMax * 100}%` }} />
+                        <div className="h-full bg-warning/20" style={{ width: `${(SPREAD_MODERATE_THRESHOLD - SPREAD_HEALTHY_THRESHOLD) / spreadMax * 100}%` }} />
+                        <div className="h-full flex-1 bg-tertiary/20" />
                       </div>
                       {!isEqualizedToBcv && (
                         <motion.div
                           className={`absolute top-0 bottom-0 w-3 rounded-full border border-white/30 ${currentLevel.barColor}`}
-                          animate={{ left: `${Math.min(Math.max((activeGapPct / SPREAD_MAX_SCALE) * 100, 3), 97)}%` }}
+                          animate={{ left: `${spreadPosition}%` }}
                           transition={{ type: 'spring', stiffness: 100, damping: 18 }}
                           style={{ translateX: '-50%' }}
                         />
                       )}
                     </div>
-                    <div className="flex justify-between font-mono text-[8px] text-slate-600">
-                      <span>0%</span><span>5%</span><span>10%+</span>
+                    <div className="flex justify-between font-mono text-xs text-on-surface-variant">
+                      <span>0 %</span><span>{spreadMax / 2} %</span><span>{spreadMax} %</span>
                     </div>
                   </div>
 
-                  <p className="font-sans text-[11px] text-slate-500 leading-relaxed">{currentLevel.desc}</p>
+                  <p className="font-sans text-[11px] text-slate-500 leading-relaxed">{currentLevel.label} · {currentLevel.desc}</p>
                 </div>
               </div>
 
@@ -597,32 +605,6 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                 </div>
               )}
             </div>
-          ) : (
-            <div className="space-y-4 flex-1 flex flex-col justify-end min-h-[300px] relative rounded-2xl overflow-hidden p-6 group">
-              <div className="absolute inset-0">
-                <div className="w-full h-full bg-gradient-to-br from-violet-500/8 via-transparent to-cyan-500/8" />
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(34,211,238,0.06)_0%,transparent_50%),radial-gradient(circle_at_70%_80%,rgba(139,92,246,0.06)_0%,transparent_50%)]" />
-              </div>
-              <div className="relative z-10 space-y-4">
-                <div className="inline-flex items-center gap-1.5 bg-tertiary/15 text-tertiary/90 px-3.5 py-1 rounded-full border border-tertiary/20 backdrop-blur-md">
-                  <TrendingUp className="w-3 h-3" />
-                  <span className="font-mono text-[9px] uppercase font-bold tracking-wider">Tendencia Alcista</span>
-                </div>
-                <h4 className="font-display text-lg font-bold text-on-surface">Proyección Semanal</h4>
-                <p className="font-sans text-xs text-slate-400 leading-relaxed">
-                  Se observa una volatilidad moderada en el par VES/USDT durante las últimas 72 horas debido a los ajustes de liquidez semanal. Se aconseja mantener activos sus avisos en tiempo real para capturar fluctuaciones.
-                </p>
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={onNavigateToAlerts}
-                  className="text-xs font-semibold text-primary hover:text-primary/90 transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  Configurar alertas inteligentes →
-                </motion.button>
-              </div>
-            </div>
-          )}
         </motion.section>
       </div>
 
@@ -633,7 +615,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowShareModal(false)}
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
@@ -641,7 +623,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               exit={{ scale: 0.9, opacity: 0, y: 20 }}
               transition={{ type: 'spring', stiffness: 260, damping: 24 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass-strong rounded-3xl p-6 max-w-md w-full space-y-5 relative overflow-hidden"
+              className="glass-strong rounded-3xl p-6 max-w-md w-full max-h-full space-y-5 relative overflow-y-auto"
             >
               <button
                 onClick={() => setShowShareModal(false)}
@@ -665,6 +647,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                   toCurrencyCode={toObj.code}
                   rate={fromRate / toRate}
                   note={shareNote}
+                  context={conversionContext}
                 />
               </div>
 
@@ -678,7 +661,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                   placeholder="Ej: Tasa del día para referencia..."
                   rows={2}
                   maxLength={160}
-                  className="w-full bg-white/[0.03] border border-white/[0.06] rounded-xl px-4 py-3 text-sm text-on-surface outline-none focus:border-primary/30 transition-all placeholder:text-slate-700 resize-none"
+                  className="w-full bg-white/[0.03] border border-white/[0.06] rounded-xl px-4 py-3 text-sm text-on-surface focus:border-primary/30 transition-all placeholder:text-slate-700 resize-none"
                 />
                 <p className="text-right font-mono text-[9px] text-slate-600">{shareNote.length}/160</p>
               </div>

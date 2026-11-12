@@ -5,7 +5,8 @@ import { BottomNavBar, TabType } from './components/BottomNavBar';
 import { Background } from './components/Background';
 import { ExchangeRate, PriceAlert, IntelligentAlerts } from './types';
 import { Info, CheckCircle2, AlertTriangle, BellRing } from 'lucide-react';
-import { sendNativeNotification, vibrateOnAlert, requestNotificationPermission } from './lib/notifications';
+import { loadRateHistory, recordRateHistory, saveRateHistory, type RateObservation } from './lib/rateHistory';
+import { sendNativeNotification, vibrateOnAlert } from './lib/notifications';
 import { AUTO_REFRESH_INTERVAL, TOAST_DURATION, API_RETRY_ATTEMPTS, API_RETRY_DELAY } from './constants';
 
 const DashboardTab = lazy(() => import('./components/DashboardTab').then(m => ({ default: m.DashboardTab })));
@@ -14,9 +15,9 @@ const AlertsTab = lazy(() => import('./components/AlertsTab').then(m => ({ defau
 const SettingsTab = lazy(() => import('./components/SettingsTab').then(m => ({ default: m.SettingsTab })));
 
 const INITIAL_RATES: ExchangeRate[] = [
-  { id: 'bcvUsd', name: 'BCV USD', code: 'USD', rate: 685.94, change: 0.15, category: 'official', lastUpdated: 'En Vivo' },
-  { id: 'bcvEur', name: 'BCV EUR', code: 'EUR', rate: 783.78, change: 0.22, category: 'official', lastUpdated: 'En Vivo' },
-  { id: 'binanceP2p', name: 'Binance P2P', code: 'USDT', rate: 817.00, change: -0.05, category: 'crypto', lastUpdated: 'En Vivo' }
+  { id: 'bcvUsd', name: 'BCV USD', code: 'USD', rate: 685.94, change: 0.15, category: 'official', lastUpdated: 'Tasa de referencia', estimated: true },
+  { id: 'bcvEur', name: 'BCV EUR', code: 'EUR', rate: 783.78, change: 0.22, category: 'official', lastUpdated: 'Tasa de referencia', estimated: true },
+  { id: 'binanceP2p', name: 'Binance P2P', code: 'USDT', rate: 817.00, change: -0.05, category: 'crypto', lastUpdated: 'Tasa de referencia', estimated: true }
 ];
 
 const INITIAL_ALERTS: PriceAlert[] = [
@@ -66,9 +67,13 @@ export default function App() {
     } catch { return { fluctuations: true, dailySummary: true, bcvParallelGap: false }; }
   });
   const [isFetching, setIsFetching] = useState<boolean>(false);
+  const [hasSavedRates, setHasSavedRates] = useState(false);
+  const [rateHistory, setRateHistory] = useState(loadRateHistory);
   const [lastFetched, setLastFetched] = useState<Date | null>(null);
   const [isEstimated, setIsEstimated] = useState<boolean>(false);
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    try { return localStorage.getItem('venrate-theme') !== 'light'; } catch { return true; }
+  });
 
   const [isCompactView, setIsCompactView] = useState<boolean>(() => {
     const saved = localStorage.getItem('isCompactView');
@@ -111,6 +116,7 @@ export default function App() {
     const root = window.document.documentElement;
     if (isDarkMode) { root.classList.add('dark'); root.classList.remove('light'); }
     else { root.classList.add('light'); root.classList.remove('dark'); }
+    try { localStorage.setItem('venrate-theme', isDarkMode ? 'dark' : 'light'); } catch {}
   }, [isDarkMode]);
 
   const triggerToast = useCallback((message: string, type: 'success' | 'info' | 'error' | 'alert_triggered') => {
@@ -128,7 +134,7 @@ export default function App() {
     // Single-flight guard: the poll timer, the visibility listener and the
     // manual refresh button can all fire within the same window.
     if (inFlightRef.current) return;
-    if (isOfflineRef.current) return;
+    if (isOfflineRef.current && (lastFetchAtRef.current || !navigator.serviceWorker?.controller)) return;
     // Rate-limit bursts coming from tab switches.
     if (Date.now() - lastFetchAtRef.current < MIN_FETCH_GAP_MS) return;
 
@@ -136,7 +142,7 @@ export default function App() {
     setIsFetching(true);
 
     try {
-      let attempts = API_RETRY_ATTEMPTS;
+      let attempts = isOfflineRef.current ? 1 : API_RETRY_ATTEMPTS;
       let success = false;
 
       while (attempts > 0 && !success) {
@@ -150,40 +156,50 @@ export default function App() {
           const bcvData = data?.bcv;
           const monitors = mainData?.monitors || {};
           const bcvMonitors = bcvData?.monitors || {};
-          // When every upstream source fails the API answers with estimated
-          // values. Flag it so the UI never presents them as live rates.
-          setIsEstimated(data?.isFallback === true);
-          const bcvUsdPrice = bcvMonitors?.usd?.price || monitors?.bcv?.price || 685.94;
-          const bcvUsdChange = bcvMonitors?.usd?.change ?? monitors?.bcv?.change ?? 0;
-          const bcvEurPrice = bcvMonitors?.eur?.price || 783.78;
-          const bcvEurChange = bcvMonitors?.eur?.change ?? 0;
-          const binancePrice = monitors?.binance?.price || monitors?.binance_p2p?.price || 817.00;
-          const binanceChange = monitors?.binance?.change ?? monitors?.binance_p2p?.change ?? 0;
+          const entries = {
+            bcvUsd: bcvMonitors.usd ?? monitors.bcv,
+            bcvEur: bcvMonitors.eur,
+            binanceP2p: monitors.binance ?? monitors.binance_p2p,
+          };
+          if (Object.values(entries).some(entry => !Number.isFinite(entry?.price) || entry.price <= 0)) {
+            throw new Error('Respuesta de tasas incompleta');
+          }
 
+          const checkedAt = Number.isFinite(data.checkedAt) ? new Date(data.checkedAt) : null;
+          const isSaved = !checkedAt || Date.now() - checkedAt.getTime() > 10 * 60_000;
+          const estimated = data.isFallback === true;
+          if (checkedAt && !estimated && !isSaved && !isOfflineRef.current) {
+            const observations: RateObservation[] = [];
+            for (const id of ['bcvUsd', 'bcvEur', 'binanceP2p'] as const) {
+              const entry = entries[id];
+              if (!entry.estimated && typeof entry.source === 'string' && entry.source) {
+                observations.push({ id, checkedAt: checkedAt.getTime(), price: entry.price, source: entry.source });
+              }
+            }
+            const now = Date.now();
+            const savedHistory = loadRateHistory();
+            setRateHistory(current => recordRateHistory([...savedHistory, ...current], observations, now));
+          }
+          setIsEstimated(estimated);
           setRates(prev => {
-            // Keep object identity for unchanged rates so the memoized
-            // `displayedRates` and the tab components don't re-render on
-            // every poll when the upstream values are identical.
-            let changed = false;
             const next = prev.map(item => {
-              let rate = item.rate;
-              let change = item.change;
-              if (item.id === 'bcvUsd') { rate = bcvUsdPrice; change = bcvUsdChange; }
-              else if (item.id === 'bcvEur') { rate = bcvEurPrice; change = bcvEurChange; }
-              else if (item.id === 'binanceP2p') { rate = binancePrice; change = binanceChange; }
-              else return item;
-
-              if (rate === item.rate && change === item.change) return item;
-              changed = true;
-              return { ...item, rate, change, lastUpdated: 'En Vivo' };
+              const entry = entries[item.id as keyof typeof entries];
+              const rate = entry.price;
+              const isEstimate = estimated || entry.estimated === true;
+              const change = isEstimate ? 0 : entry.change ?? 0;
+              const lastUpdated = isEstimate ? 'Estimada' : isSaved ? 'Guardada' : 'Consultada';
+              const source = entry.source;
+              if (rate === item.rate && change === item.change && lastUpdated === item.lastUpdated && source === item.source) return item;
+              return { ...item, rate, change, lastUpdated, source, estimated: isEstimate };
             });
-            return changed ? next : prev;
+            return next.some((item, index) => item !== prev[index]) ? next : prev;
           });
 
-          setLastFetched(new Date());
+          setLastFetched(checkedAt);
+          setHasSavedRates(isSaved);
           lastFetchAtRef.current = Date.now();
           setInitialLoadComplete(true);
-          if (showToast) triggerToast('Tasas de cambio actualizadas en tiempo real', 'success');
+          if (showToast) triggerToast(estimated ? 'Se recibieron tasas estimadas' : isSaved ? 'Se muestran tasas guardadas' : 'Consulta de tasas completada', estimated || isSaved ? 'info' : 'success');
           success = true;
         } catch (err) {
           attempts--;
@@ -192,6 +208,7 @@ export default function App() {
           clearTimeout(timeoutId);
         }
       }
+      if (!success) setHasSavedRates(true);
       if (!success && showToast) triggerToast('Error al actualizar tasas. Inténtelo más tarde.', 'error');
     } finally {
       inFlightRef.current = false;
@@ -205,7 +222,6 @@ export default function App() {
     lastFetchAtRef.current = 0;
     updateRatesFromApi(true);
   }, [updateRatesFromApi]);
-  const handleNavigateToAlerts = useCallback(() => setActiveTab('alerts'), []);
 
   useEffect(() => {
     if (!initialLoadComplete) return;
@@ -228,12 +244,13 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem('venrate-alerts', JSON.stringify(alerts)); } catch {} }, [alerts]);
   useEffect(() => { try { localStorage.setItem('venrate-intelligent-alerts', JSON.stringify(intelligentAlerts)); } catch {} }, [intelligentAlerts]);
 
+  useEffect(() => { saveRateHistory(rateHistory); }, [rateHistory]);
+
   // Polling + visibility refresh. Deliberately NOT dependent on `isOffline`:
   // the connectivity state is read through a ref, so toggling online/offline
   // no longer tears down the timer and fires a duplicate request.
   useEffect(() => {
     updateRatesFromApi();
-    requestNotificationPermission();
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') updateRatesFromApi();
     }, AUTO_REFRESH_INTERVAL);
@@ -252,7 +269,7 @@ export default function App() {
       alerts.forEach(alert => {
         const oldItem = oldRates.find(r => r.id === alert.currencyId);
         const newItem = rates.find(r => r.id === alert.currencyId);
-        if (oldItem && newItem && oldItem.rate !== newItem.rate) {
+        if (oldItem && newItem && !oldItem.estimated && !newItem.estimated && newItem.lastUpdated === 'Consultada' && oldItem.rate !== newItem.rate) {
           const triggered =
             (alert.condition === 'greater' && newItem.rate > alert.targetValue) ||
             (alert.condition === 'less' && newItem.rate < alert.targetValue) ||
@@ -287,11 +304,6 @@ export default function App() {
     const alertToDelete = alertsRef.current.find(a => a.id === id);
     setAlerts(prev => prev.filter(a => a.id !== id));
     if (alertToDelete) triggerToast(`Alerta para ${alertToDelete.currencyName} eliminada`, 'info');
-  }, [triggerToast]);
-
-  const handleToggleIntelligentAlert = useCallback((key: keyof IntelligentAlerts) => {
-    setIntelligentAlerts(prev => ({ ...prev, [key]: !prev[key] }));
-    triggerToast('Preferencia de alerta inteligente modificada', 'success');
   }, [triggerToast]);
 
   const handleToggleDarkMode = useCallback(() => {
@@ -335,9 +347,8 @@ export default function App() {
   const handleResetApp = useCallback(() => {
     setAlerts(INITIAL_ALERTS);
     setIntelligentAlerts({ fluctuations: true, dailySummary: true, bcvParallelGap: false });
-    updateRatesFromApi(true);
-    triggerToast('Configuración reiniciada y tasas sincronizadas', 'success');
-  }, [updateRatesFromApi, triggerToast]);
+    triggerToast('Alertas iniciales restauradas', 'success');
+  }, [triggerToast]);
 
   const handleShareApp = useCallback(() => {
     if (navigator.share) {
@@ -350,16 +361,20 @@ export default function App() {
   }, [triggerToast]);
 
   const displayedRates = useMemo(() => {
-    return isEqualizedToBcv
-      ? rates.map(r => r.id === 'binanceP2p' ? { ...r, rate: rates.find(x => x.id === 'bcvUsd')?.rate || r.rate, change: 0, lastUpdated: 'Igualado al BCV' } : r)
-      : rates;
-  }, [rates, isEqualizedToBcv]);
+    const bcv = rates.find(rate => rate.id === 'bcvUsd');
+    if (!isEqualizedToBcv && !isOffline && !hasSavedRates) return rates;
+    return rates.map(rate => {
+      const equalized = isEqualizedToBcv && rate.id === 'binanceP2p' && bcv;
+      const entry = equalized ? { ...rate, rate: bcv.rate, change: 0, source: 'Igualada al BCV', estimated: bcv.estimated, lastUpdated: bcv.lastUpdated } : rate;
+      return (isOffline || hasSavedRates) && !entry.estimated ? { ...entry, lastUpdated: 'Guardada' } : entry;
+    });
+  }, [rates, isEqualizedToBcv, isOffline, hasSavedRates]);
 
   return (
     <div className="min-h-screen bg-background text-on-surface transition-colors pb-[calc(7rem+env(safe-area-inset-bottom,0px))] relative">
       <Background />
 
-      <TopAppBar onShare={handleShareApp} isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched} isEstimated={isEstimated} />
+      <TopAppBar onShare={handleShareApp} isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched} isEstimated={isEstimated} isSaved={isOffline || hasSavedRates} />
 
       <AnimatePresence>
         {isOffline && (
@@ -380,16 +395,16 @@ export default function App() {
           <Suspense fallback={<LoadingFallback />}>
             <motion.div key={activeTab} {...pageTransition}>
               {activeTab === 'dashboard' && (
-                <DashboardTab rates={displayedRates} onTriggerToast={triggerToast} onNavigateToAlerts={handleNavigateToAlerts}
-                  isEqualizedToBcv={isEqualizedToBcv} isInitialLoading={isInitialLoading}
-                  widgetRateIds={widgetRateIds} />
+                <DashboardTab rates={displayedRates} onTriggerToast={triggerToast}
+                  isEqualizedToBcv={isEqualizedToBcv} isInitialLoading={isInitialLoading} isCompactView={isCompactView}
+                  widgetRateIds={widgetRateIds} lastFetched={lastFetched} />
               )}
               {activeTab === 'history' && (
-                <HistoryTab onTriggerToast={triggerToast} rates={displayedRates} isEqualizedToBcv={isEqualizedToBcv} />
+                <HistoryTab onTriggerToast={triggerToast} observations={rateHistory} />
               )}
               {activeTab === 'alerts' && (
                 <AlertsTab alerts={alerts} onAddAlert={handleAddAlert} onDeleteAlert={handleDeleteAlert}
-                  intelligentAlerts={intelligentAlerts} onToggleIntelligentAlert={handleToggleIntelligentAlert} onTriggerToast={triggerToast} />
+                  rates={rates} />
               )}
               {activeTab === 'settings' && (
                 <SettingsTab isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode}

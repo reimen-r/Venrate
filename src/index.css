@@ -105,7 +105,7 @@
   --color-on-primary: #031b25;
   --color-primary-container: #0e7490;
   --color-on-primary-container: #daf7ff;
-  --color-secondary: #8b5cf6;
+  --color-secondary: #9b74f8;
   --color-on-secondary: #10032c;
   --color-secondary-container: #5b21b6;
   --color-on-secondary-container: #ede9fe;
@@ -170,7 +170,7 @@ html.light {
   --color-surface-container-highest: #b0b5db;
   --color-on-surface: #0f172a;
   --color-on-surface-variant: #475569;
-  --color-primary: #0891b2;
+  --color-primary: #0e6480;
   --color-on-primary: #ffffff;
   --color-primary-container: #a5f3fc;
   --color-on-primary-container: #001f2b;
@@ -178,12 +178,12 @@ html.light {
   --color-on-secondary: #ffffff;
   --color-secondary-container: #ddd6fe;
   --color-on-secondary-container: #2b1060;
-  --color-tertiary: #db2777;
+  --color-tertiary: #a8195c;
   --color-on-tertiary: #ffffff;
   --color-tertiary-container: #fce7f3;
   --color-on-tertiary-container: #3b0424;
-  --color-success: #16a34a;
-  --color-warning: #d97706;
+  --color-success: #166534;
+  --color-warning: #92400e;
   --color-error: #dc2626;
   --color-error-container: #fecaca;
   --color-on-error: #ffffff;
@@ -301,23 +301,23 @@ html.light .aurora-orb-3 {
    ──────────────────────────────────── */
 .glass {
   background: linear-gradient(135deg, rgba(234, 236, 250, 0.04), rgba(144, 148, 191, 0.02));
-  backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
   border: 1px solid rgba(234, 236, 250, 0.06);
 }
 
 .glass-strong {
   background: linear-gradient(135deg, rgba(234, 236, 250, 0.07), rgba(144, 148, 191, 0.03));
-  backdrop-filter: blur(30px);
   -webkit-backdrop-filter: blur(30px);
+  backdrop-filter: blur(30px);
   border: 1px solid rgba(234, 236, 250, 0.1);
   box-shadow: 0 4px 32px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .glass-card {
   background: linear-gradient(135deg, rgba(234, 236, 250, 0.05), rgba(144, 148, 191, 0.02));
-  backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   border: 1px solid rgba(234, 236, 250, 0.08);
   box-shadow: 0 2px 24px rgba(0, 0, 0, 0.12);
   transition: all 0.35s cubic-bezier(0.32, 0.72, 0, 1);
@@ -349,9 +349,9 @@ html.light .glass-card:hover {
 
 /* Mobile glass reduction */
 @media (max-width: 768px) {
-  .glass, .glass-strong, .glass-card {
-    backdrop-filter: blur(8px);
+  html:is(.dark, .light) :is(.glass, .glass-strong, .glass-card) {
     -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 }
 
@@ -485,4 +485,25 @@ html.light .glass-card:hover {
 
 @media (max-width: 640px) {
   .aurora-orb { filter: blur(16px); }
+}
+
+html {
+  scroll-padding-block: calc(6rem + env(safe-area-inset-top, 0px)) calc(7rem + env(safe-area-inset-bottom, 0px));
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+html:is(.dark, .light) .bottom-tab-bar {
+  background: color-mix(in srgb, var(--color-surface-container) 95%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html:is(.dark, .light) :is(.glass, .glass-strong, .glass-card) {
+    background: var(--color-surface-container);
+    backdrop-filter: none;
+    border-color: var(--color-outline);
+  }
 }

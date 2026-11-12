@@ -6,6 +6,8 @@ export interface ExchangeRate {
   change: number;
   category: 'official' | 'parallel' | 'crypto' | 'other';
   lastUpdated: string;
+  source?: string;
+  estimated?: boolean;
 }
 
 export interface PriceAlert {

@@ -185,6 +185,7 @@ async function fetchRates(prev) {
     if (!paralelo) {
       paralelo = parseFloat((bcvUsd * 1.1769).toFixed(2));
     }
+    const estimatedBinance = !binance;
     if (!binance) {
       binance = parseFloat((bcvUsd * 1.1911).toFixed(2));
     }
@@ -202,7 +203,9 @@ async function fetchRates(prev) {
         },
         binance: {
           price: binance,
-          change: changeVs(prevMain?.binance, binance)
+          change: estimatedBinance ? 0 : changeVs(prevMain?.binance?.estimated ? void 0 : prevMain?.binance, binance),
+          source: estimatedBinance ? void 0 : "USDT.com.ve",
+          estimated: estimatedBinance
         }
       }
     };
@@ -210,11 +213,13 @@ async function fetchRates(prev) {
       monitors: {
         usd: {
           price: bcvUsd,
-          change: changeVs(prevBcv?.usd, bcvUsd)
+          change: changeVs(prevBcv?.usd, bcvUsd),
+          source: isPlausible(erApiUsd) ? "ExchangeRate-API" : "Monitor de Divisas"
         },
         eur: {
           price: bcvEur,
-          change: changeVs(prevBcv?.eur, bcvEur)
+          change: changeVs(prevBcv?.eur, bcvEur),
+          source: isPlausible(erApiEur) ? "ExchangeRate-API" : "Monitor de Divisas"
         }
       }
     };
@@ -225,7 +230,7 @@ async function fetchRates(prev) {
     return { main: fallbackData.main, bcv: fallbackData.bcv, isFallback: true };
   }
 }
-var serializeRates = (main, bcv, isFallback) => JSON.stringify({ main, bcv, isFallback });
+var serializeRates = (main, bcv, isFallback) => JSON.stringify({ main, bcv, isFallback, checkedAt: Date.now() });
 
 // shared/vercel-handler.ts
 var CACHE_TTL = 3e5;
@@ -291,6 +296,7 @@ async function handler(req, res) {
   }
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   const { json, isFallback } = await resolveJson(req);
+  if (!isFallback) res.setHeader("X-Venrate-Cacheable", "yes");
   res.setHeader(
     "Cache-Control",
     isFallback ? "no-store" : "public, max-age=30, s-maxage=300, stale-while-revalidate=600"

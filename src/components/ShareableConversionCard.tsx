@@ -8,6 +8,7 @@ interface ShareableConversionCardProps {
   toCurrencyCode: string;
   rate: number;
   note: string;
+  context: string;
 }
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -21,7 +22,7 @@ const formatAmount = (value: number, decimals: number) =>
   value.toLocaleString('es-VE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
 const cardRef = React.forwardRef<HTMLDivElement, ShareableConversionCardProps>(
-  ({ fromAmount, fromCurrencyCode, toAmount, toCurrencyCode, rate, note }, ref) => {
+  ({ fromAmount, fromCurrencyCode, toAmount, toCurrencyCode, rate, note, context }, ref) => {
     const fromSymbol = CURRENCY_SYMBOLS[fromCurrencyCode] || fromCurrencyCode;
     const toSymbol = CURRENCY_SYMBOLS[toCurrencyCode] || toCurrencyCode;
     const toDecimals = toCurrencyCode === 'VES' ? 2 : 4;
@@ -97,6 +98,8 @@ const cardRef = React.forwardRef<HTMLDivElement, ShareableConversionCardProps>(
             <span>{toCurrencyCode}</span>
           </div>
 
+          {context && <p className="mb-4 text-xs text-[#9094bf] [overflow-wrap:anywhere]">{context}</p>}
+
           {note.trim() !== '' && (
             <div
               className="rounded-2xl p-4 mb-4"
@@ -108,7 +111,7 @@ const cardRef = React.forwardRef<HTMLDivElement, ShareableConversionCardProps>(
 
           <div className="flex items-center justify-between pt-3 border-t border-white/10">
             <span className="font-mono text-[9px] text-[#9094bf]">{today}</span>
-            <span className="font-mono text-[9px] uppercase tracking-widest text-[#9094bf]">Tasa en vivo · Venrate</span>
+            <span className="font-mono text-[9px] uppercase tracking-widest text-[#9094bf]">Venrate</span>
           </div>
         </div>
       </div>

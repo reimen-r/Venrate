@@ -1,155 +1,151 @@
-# Venrate - Venezuelan Exchange Rate Monitor
+# Venrate — Venezuelan Exchange Rate Monitor
 
-## Tech Stack
-- React 19 + Vite + Tailwind CSS 4 (PWA)
-- Vercel (SPA estática en CDN + serverless function `/api/rates`); Express solo para dev local
-- Deployed on Vercel: https://venrate-steel.vercel.app
-- Animation library: `motion` v12 (import from `motion/react`)
-- Custom lightweight dropdown for the currency converter (`CurrencySelect.tsx`) — no headless-ui dependency
-- `html-to-image` (`toPng`) for generating the shareable conversion card
+## Project docs (read the right one)
+| File | Holds |
+|---|---|
+| **`RULES.md`** | Non-negotiable invariants + pre-merge checklist. Read before touching security, data integrity, the design system or mobile layout. |
+| `MEMORY.md` | Durable context: *why* the code is like this, decisions already taken. |
+| `architecture.md` | How it is wired (client ⇄ edge ⇄ serverless ⇄ upstreams). |
+| `design-system.md` | Aurora Night tokens, components, motion spec. |
+| `PRD.md` | Product requirements. · `TASK.md` = work board. |
+
+`AGENTS.md` = how to work in this repo. Where the two overlap, **`RULES.md` is authoritative**.
 
 ## Commands
 | Command | Purpose |
-|---------|---------|
+|---|---|
 | `npm run dev` | Dev server (tsx server.ts → Express + Vite middleware) |
-| `npm run build` | Full local build: vite + `bundle:function` + esbuild server.ts → dist/ |
+| `npm run build` | Full local build: vite + `bundle:function` + esbuild server.ts → `dist/` |
 | `npm run build:vercel` | What Vercel runs: vite build + serverless bundle only (NO `dist/server.cjs` — see Architecture) |
 | `npm run bundle:function` | esbuild-bundles `shared/vercel-handler.ts` → `api/rates.js` (tracked in git) |
 | `npm run start` | Production smoke test (node dist/server.cjs) — local only |
-| `npm run lint` | TS type check (tsc --noEmit) |
-| `npm run clean` | Remove `dist/` + `server.js` only — never delete `api/rates.js` (tracked artifact) |
+| `npm run lint` | TS type check (`tsc --noEmit`) — this is the only "test" |
+| `npm run clean` | Removes `dist/` + `server.js` only — never delete `api/rates.js` |
 
-Always verify changes with `npm run lint && npm run build`. No test framework exists.
+Verify with `npm run lint && npm run build`, then a browser check. **No test framework exists** — UI changes are verified by driving a real browser (Playwright/Chromium against `npm run start`, or dev server) and asserting `document.documentElement.scrollWidth === window.innerWidth` at 321/375 px. Don't add a test runner without being asked.
 
 ## Architecture
-- **Dual runtime**: `shared/rates.ts` holds ALL rate-fetching logic (sources, plausibility, serialization) and is imported by BOTH `server.ts` (Express dev local) and `shared/vercel-handler.ts` (Vercel serverless). Never fork the logic — change it only in `shared/rates.ts`.
-- **Vercel**: static SPA from CDN via `vercel.json` (`vite build` → `dist/`); `/api/rates` is a Node serverless function sourced from `shared/vercel-handler.ts` — the buildCommand esbuild-bundles it to `api/rates.js` (ESM, `--packages=external`; Vercel can only route `/api/*` to `.js`/`.ts` files, `.cjs` is NOT detected). `api/rates.js` is tracked in git (Vercel detects functions from the pre-build tree, so git deploys need it present; the buildCommand esbuild-bundles a fresh copy from `shared/vercel-handler.ts` on every deploy, so the committed artifact can't go stale) — never edit `api/rates.js` directly, edit `shared/vercel-handler.ts`. Cache headers: `/assets/*` 1y immutable, `sw.js` no-cache + security headers. **There is NO SPA fallback rewrite on purpose** (no client router exists, tabs are state) — don't add a catch-all `/(.*) → /index.html` rewrite: it turns missing assets into 200 HTML (soft-404), which breaks stale-SW chunk loads. Navigation offline is covered by the SW's `NavigationRoute`. Also never bundle `dist/server.cjs` into the Vercel build (`build:vercel` skips it) — `dist/` is the public CDN dir and the bundle + sourcemap leak the full server source. Hobby crons are 1x/day — real keep-warm is the GitHub Action `.github/workflows/keep-warm.yml` (pings `/api/rates` every 5 min; needs `WARM_URL` secret).
-- **Express (dev local only)**: serves SPA from `dist/` + `/api/rates` endpoint. 5-min in-memory cache (`CACHE_TTL = 300000`), 30 req/min rate limit, SWR (stale-while-revalidate) cache refresh + background pre-warm on startup. Helmet has CSP and COEP disabled. Static assets: `/assets` cached 1y immutable, `sw.js` + `index.html` no-cache.
-- **`/api/rates`**: GET/HEAD only. Responds with the pre-serialized `cache.json` string via `res.send()` (never `res.json()` on the hot path) + `Cache-Control: public, max-age=30, s-maxage=300, stale-while-revalidate=600` (single send site in `resolveJson()`). HEAD returns 200 + headers, no body — monitoring tools (UptimeRobot, `curl -I`) otherwise report the API as down. The edge honors `s-maxage` 5 min and revalidates in background; Vercel strips `s-maxage`/`stale-while-revalidate` from the response the browser sees (verify edge caching via `x-vercel-cache: HIT` + growing `age`, not via the public header). **Fallback payloads (`isFallback: true`) get `Cache-Control: no-store` instead** — estimated rates must not sit in the edge cache.
-- **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets (woff2 included, but only the `latin` subsets — `globIgnores` excludes `latin-ext`/`greek`) + NetworkFirst for `/api/`. Fonts are self-hosted, so the old `google-fonts` runtime-cache rule is gone. The manifest is the static hand-edited `public/manifest.json` (`manifest: false` in VitePWA) — edit the file directly, not the Vite config.
-- **Code Splitting**: `React.lazy()` for all tabs. Named exports require the `.then(m => ({ default: m.X }))` wrapper. The `DashboardTab` chunk is `modulepreload`'d in `index.html` via the `preloadDashboardChunk` Vite plugin (initial tab paints without a Suspense flash). After the initial load, `App.tsx` prefetches the History/Alerts/Settings chunks (~2s idle) so tab switches are instant.
-- **Tab transitions use `AnimatePresence mode="popLayout"`**: with `mode="wait"` the incoming tab is not mounted until the outgoing one finishes exiting, so the exit animation is dead time. `popLayout` pops the exiting tab out of flow and mounts the new one immediately — measured click → new tab rendered is ~17 ms, and there is no layout shift.
-- **`html-to-image` is a dynamic `import()`** inside `handleShareAsImage` — a static import would put ~34 kB in the initial DashboardTab chunk for a feature that is used once per session.
-- **Error Boundary**: `react-error-boundary` wraps `<App />` in `main.tsx`
-- **File tree**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/notifications.ts` (native browser notifications), `src/lib/analytics.ts` (PostHog, lazily loaded — see below), `src/constants.ts`, `src/types.ts`
+- **Dual runtime**: `shared/rates.ts` holds ALL rate-fetching logic and is imported by BOTH `server.ts` (Express dev local) and `shared/vercel-handler.ts` (Vercel serverless). Never fork the logic — change it only in `shared/rates.ts`.
+- **Vercel**: static SPA from CDN via `vercel.json` (`vite build` → `dist/`); `/api/rates` is a Node serverless function from `shared/vercel-handler.ts`, esbuild-bundled by the buildCommand to `api/rates.js` (ESM, `--packages=external`; Vercel only routes `/api/*` to `.js`/`.ts` — `.cjs` is NOT detected). `api/rates.js` is **tracked in git** (Vercel detects functions from the pre-build tree, so git deploys need it present; the buildCommand re-bundles a fresh copy on every deploy so the committed artifact can't go stale) — never edit it directly.
+  - **NO SPA fallback rewrite on purpose** (no client router, tabs are state). A catch-all `/(.*) → /index.html` turns missing assets into 200 HTML (soft-404), breaking stale-SW chunk loads. Offline navigation is covered by the SW's `NavigationRoute`.
+  - Never bundle `dist/server.cjs` into the Vercel build — `dist/` is the public CDN dir and the bundle + sourcemap leak the full server source.
+  - Hobby crons are 1×/day (`vercel.json` crons). Real keep-warm is `.github/workflows/keep-warm.yml` (pings `/api/rates` every 5 min; needs the `WARM_URL` secret).
+- **Express (dev local only)**: serves the SPA from `dist/` + `/api/rates`. 5-min in-memory cache (`CACHE_TTL`), 30 req/min rate limit, SWR refresh + background pre-warm on startup. Helmet has CSP/COEP disabled. Static: `/assets` 1y immutable, `sw.js` + `index.html` no-cache.
+- **`/api/rates`**: GET/HEAD only. Returns the **pre-serialized** cache string via `res.send()` — never `res.json()` on the hot path (re-serializing per request is wasted work). `Content-Type` is set once. HEAD returns 200 + headers with no body — monitoring tools (UptimeRobot, `curl -I`) otherwise report the API as down.
+  - Cache headers: Vercel → `public, max-age=30, s-maxage=300, stale-while-revalidate=600`; Express (dev) → `public, max-age=30, stale-while-revalidate=300`. The Vercel header is set **after** `resolveJson()` returns so the fallback flag can switch it to `no-store`. Vercel strips `s-maxage`/`stale-while-revalidate` from the browser-visible response — verify edge caching via `x-vercel-cache: HIT` + growing `age`, not the public header.
+  - `isFallback: true` payloads get `Cache-Control: no-store` — estimated rates must not sit in the edge cache.
+- **PWA**: vite-plugin-pwa with autoUpdate; workbox precaches all assets (woff2 included, but only the `latin` subsets — `globIgnores` excludes `latin-ext`/`greek`) + NetworkFirst for `/api/`. The manifest is the static hand-edited `public/manifest.json` (`manifest: false` in VitePWA) — edit the file, not the Vite config.
+- **Code Splitting**: all tabs are `React.lazy()`. Named exports need the `.then(m => ({ default: m.X }))` wrapper — `React.lazy` requires a default export. The `DashboardTab` chunk is `modulepreload`'d into `index.html` by the `preloadDashboardChunk` Vite plugin (same plugin injects `<link rel="preload" as="font">` for the 3 `latin` fonts). After the first load, `App.tsx` prefetches History/Alerts/Settings (~2 s idle).
+- **Tab transitions use `AnimatePresence mode="popLayout"`**: with `mode="wait"` the incoming tab isn't mounted until the outgoing one finishes exiting, so the exit animation is dead time. `popLayout` pops the exiting tab out of flow and mounts the new one immediately — ~17 ms click → rendered, no layout shift. Enter 0.18 s / exit 0.09 s.
+- **Error Boundary**: `react-error-boundary` wraps `<App />` in `main.tsx`.
+- **Key files**: `src/App.tsx` (state hub), `src/components/` (tabs + shared), `src/lib/notifications.ts` (native notifications), `src/lib/analytics.ts` (PostHog, lazy), `src/constants.ts`, `src/types.ts`, `src/assets/fonts/` (self-hosted woff2), `src/components/RateChart.tsx` (SVG chart).
 
 ## Performance & Bundling
-- **PostHog must stay lazy**: `analytics.ts` dynamic-imports `posthog-js` inside a `requestIdleCallback` (fallback `setTimeout` 3s). A static top-level import pulls ~85 kB gz into the critical path — don't revert it. Only initializes if `VITE_POSTHOG_KEY` is set, and when the key is absent Vite **tree-shakes PostHog entirely** (0 refs, no lazy chunk in the local build) — don't panic when you can't find the posthog chunk in `dist/assets/`.
-- **Fonts are self-hosted** in `src/assets/fonts/` (variable woff2 — latin/latin-ext/greek subsets) and declared with `@font-face` inside `index.css`. No Google Fonts request at all. All three families are *variable* fonts: one file per subset covers every weight, so 8 files replace the 68 the Google stylesheet would have served. Bonus: `html-to-image` can now read `cssRules` (same-origin) and embeds the real fonts in the shareable card — with the cross-origin Google CSS it silently fell back to system fonts. The `preloadDashboardChunk` Vite plugin also injects `<link rel="preload" as="font">` for the 3 `latin` files.
-- **`build.target: 'esnext'`** in `vite.config.ts` — assumes modern browsers; don't lower it without a reason.
+- **PostHog must stay lazy**: `analytics.ts` dynamic-imports `posthog-js` inside `requestIdleCallback` (fallback `setTimeout` 3 s). A static top-level import pulls ~85 kB gz into the critical path. It only initializes if `VITE_POSTHOG_KEY` is set, and when the key is absent Vite **tree-shakes PostHog entirely** — don't panic when the posthog chunk is missing from `dist/assets/`.
+- **No heavy UI libraries.** `@headlessui/react` cost 396 kB raw / ~110 kB gzip (floating-ui + react-aria + react-stately) for a 4-option menu; `recharts` cost ~1.2 MB raw (redux + d3 + immer) for one chart. Both were replaced by hand-rolled components (`CurrencySelect.tsx`, `RateChart.tsx`). Don't reintroduce them.
+- **Fonts are self-hosted** in `src/assets/fonts/` as variable woff2 (latin / latin-ext / greek), declared with `@font-face` in `index.css`. One file per subset covers every weight → 8 files replace the 68 Google Fonts served. Bonus: `html-to-image` can read `cssRules` (same-origin) so the shareable card embeds the real fonts — with the cross-origin Google CSS it silently fell back to system fonts. **There is no Google Fonts request at all** — don't add one back.
+- **`html-to-image` is a dynamic `import()`** inside `handleShareAsImage`; a static import puts ~34 kB in the initial DashboardTab chunk for a feature used once per session.
+- **`build.target: 'esnext'`** — assumes modern browsers; don't lower it without a reason.
+- Current sizes (gzip): critical path **122 kB** (index 112.8 + DashboardTab 9.5), HistoryTab 5.9, SW precache 657 KiB. Re-measure with `npm run build` before claiming a regression.
 
-## Rate Fetching (shared/rates.ts) — hard-earned
-- **er-api is the PRIMARY source** for BCV USD/EUR (reliable). Monitor scraping (`monitordedivisavenezuela.com`) is only a *secondary* filler and Binance P2P comes from `usdt.com.ve`.
-- **Plausibility guard**: `isPlausible()` rejects any rate outside 500–1500 VES. This exists because the monitor scrape sometimes returns corrupt 10x-smaller values (e.g. `68` instead of `773`) that previously overwrote good data and showed wrong amounts in the UI.
-- **`change` is real**: `pctChange()` computes the % change against the previous cached rate, not random. Returns 0 when there's no prior cache.
-- **`change` is measured from the last time the rate actually MOVED** (`changeVs()`): the cache refreshes every 5 minutes but the BCV rate only moves every ~2 days, so comparing against the previous *cache entry* reset the badge to `+0.00%` minutes after the real move — the user would never see it. `changeVs()` carries the already-reported change forward while the price is unchanged, and re-bases it on the next real move. The previous `RateEntry` (`{ price, change }`) already holds both values, so no extra state is needed. The dashboard badges show a `title="Cambio desde la última actualización oficial de la tasa"` tooltip to explain the semantics.
-- **Secondary sources run in parallel**: the usdt.com.ve scrape and the monitor scrape are wrapped in async IIFEs and awaited via `Promise.all` (each with its own timeout), so cold-cache builds take ~6s max instead of ~12s.
-- **ALL FOUR sources run in one `Promise.all`** (er-api USD + er-api EUR + usdt.com.ve + monitor scrape). They used to run in two *sequential* groups — er-api first, then the scrapers — which doubled the cold-start latency. The sources are independent, so the source precedence is applied *after* they all resolve.
-- **er-api needs TWO calls — do NOT derive EUR/VES from the USD response.** `rates.VES / rates.EUR` looks equivalent but er-api's endpoints are internally inconsistent: on 2026-10-19 `/latest/USD` reported `rates.EUR = 0.890861` (implying 989.01 VES/EUR) while `/latest/EUR` reported 991.16 VES/EUR, and the independent monitor scrape confirmed **991.16**. Deriving it introduced a 0.22 % error in the BCV EUR rate. The two calls are concurrent, so the extra request costs no wall-clock time.
-- **er-api updates daily, not live**: `time_next_update_utc` is ~24 h out. It is the authoritative *BCV* reference (the monitor scrape returns the same 881.0664), but it is not a tick-by-tick market feed. The P2P rate from usdt.com.ve is the live one.
-- **usdt.com.ve exposes more than `usdtRate`**: the page also carries `bcvRate` (881.0664 — same source as er-api), `buyRate`, `sellRate` and its own `brecha` (the gap %, which matches the app's spread calculation). The app uses `usdtRate` (the mid), not the buy/sell edges. The scraped value is rounded to 2 decimals — the raw field can carry 4 (`1008.9995`) and it leaked into the UI.
-- **The `isFallback` payload must never be cached and must be surfaced**: when every source fails, `fetchRates()` returns random-walk *estimated* values. The client used to ignore `isFallback` entirely and showed them as live rates, while the server/edge cached them for up to 10 minutes. Now the server sends `Cache-Control: no-store` for fallback payloads and the `TopAppBar` shows `ESTIMADO` / `ESTIM.` (amber) instead of `EN VIVO`.
-- When changing rate sources, keep er-api first and never let scraped values override valid er-api data.
-- **Every outbound fetch** (all 4: er-api USD, er-api EUR, usdt.com.ve, monitordedivisavenezuela.com) must carry `signal: AbortSignal.timeout(6000)` and `redirect: 'error'` — copy this pattern for any new fetch source. These were added after an audit flagged a missing timeout (hung upstream wedges the refresh ~5 min) and redirect-following (SSRF class).
-- **Both scrapers MUST hit the `www.` host** (`https://www.usdt.com.ve`, `https://www.monitordedivisavenezuela.com`). The apex domains send 307/308 → `www.` which trips `redirect: 'error'` — when the scrapes fail, the UI silently shows margin-computed P2P/parallel (`bcvUsd * 1.1911` / `* 1.1769`) instead of real data (this shipped as "stale Binance P2P"). Symptom to watch: no "Successfully scraped" log line in deploy logs.
-- **`trust proxy` only matters on Express** (server.ts:52, dev local behind LAN proxies). It keys the 30 req/min rate limiter on the real client IP instead of a proxy IP; harmless locally, part of the legacy Railway setup kept for dev parity. The Vercel function has no per-IP rate limiting — Vercel's edge absorbs DDoS; don't try to port express-rate-limit there (it's per-instance and useless serverless).
+## Rate Fetching (`shared/rates.ts`) — hard-earned
+- **er-api is the PRIMARY source** for BCV USD/EUR. The monitor scrape (`monitordedivisavenezuela.com`) is only a *filler* and Binance P2P comes from `usdt.com.ve`. A scrape must never override valid er-api data.
+- **er-api needs TWO calls — do NOT derive EUR/VES from the USD response.** `rates.VES / rates.EUR` looks equivalent but er-api's endpoints are internally inconsistent: on 2026-10-19 `/latest/USD` reported `rates.EUR = 0.890861` (implying 989.01 VES/EUR) while `/latest/EUR` reported 991.16 — and the independent monitor scrape confirmed **991.16**. Deriving it caused a 0.22 % error in the BCV EUR rate. The two calls are concurrent, so the extra request costs no wall-clock time.
+- **All four sources resolve in ONE `Promise.all`** (er-api USD + er-api EUR + usdt.com.ve + monitor scrape); precedence is applied *after* they resolve. They used to run in two sequential groups, doubling cold-start latency. Cold start is now ~6 s max (410 ms with warm upstreams).
+- **er-api updates daily, not live** (`time_next_update_utc` is ~24 h out). It is the authoritative BCV *reference*, not a tick feed. The P2P rate from usdt.com.ve is the live one.
+- **usdt.com.ve exposes more than `usdtRate`**: the page also carries `bcvRate` (same value as er-api), `buyRate`, `sellRate` and its own `brecha` (the gap %, which matches the app's spread calc). The app uses `usdtRate` (the mid), not the buy/sell edges. Round the scraped value to 2 decimals — the raw field can carry 4 (`1008.9995`) and it leaked into the UI.
+- **`isPlausible()` is mandatory on every incoming value** (500–1500 VES). The monitor emits corrupt 10×-smaller values (`68` instead of `773`) that previously overwrote good data. A value outside the range must never reach the cache.
+- **`change` is real, and measured from the last time the rate MOVED** (`changeVs()`, not raw `pctChange`): the cache refreshes every 5 min but the BCV rate only moves every ~2 days, so comparing against the previous *cache entry* reset the badge to `+0.00 %` minutes after the real move — the user never saw it. `changeVs()` carries the already-reported change forward while the price is unchanged and re-bases it on the next move. The previous `RateEntry` (`{ price, change }`) already holds both values, so no extra state is needed. The badges carry a `title="Cambio desde la última actualización oficial de la tasa"` tooltip explaining the semantics.
+- **The `isFallback` payload must never be cached and must be surfaced**: when every source fails, `fetchRates()` returns random-walk *estimates*. The client used to ignore the flag and present them as live rates while the edge cached them for up to 10 min. Now the server sends `Cache-Control: no-store` for fallback payloads and the `TopAppBar` shows `ESTIMADO` / `ESTIM.` (amber) instead of `EN VIVO`.
+- **Every outbound fetch needs `signal: AbortSignal.timeout(6000)` AND `redirect: 'error'`** — copy the pattern. Timeout: a hung upstream wedges the refresh for ~5 min. Redirects: SSRF surface.
+- **Both scrapers MUST hit the `www.` host** (`https://www.usdt.com.ve`, `https://www.monitordedivisavenezuela.com`). The apex domains 307/308 → `www.`, which trips `redirect: 'error'`; when the scrapes fail the API supplies margin-computed P2P/parallel (`bcvUsd * 1.1911` / `* 1.1769`) as fallback values. The API marks margin-computed P2P with `estimated: true`. Symptom: no "Successfully scraped" line in the deploy logs.
+- `trust proxy` only matters on Express (dev local behind LAN proxies) — it keys the 30 req/min limiter on the real client IP. The Vercel function has no per-IP limit (the edge absorbs DDoS); don't port express-rate-limit there, it's per-instance and useless serverless.
 
-## Client Fetch Layer (App.tsx) — hard-earned
-- **Single-flight guard**: `inFlightRef` makes `updateRatesFromApi` a no-op while a request is in flight. The poll timer, the `visibilitychange` listener and the manual refresh button can all land in the same window; without the guard they stacked up and raced on `setRates`.
-- **Burst rate limit**: `MIN_FETCH_GAP_MS` (15 s) blocks back-to-back refreshes caused by tab switches. The manual refresh resets the gate (`lastFetchAtRef.current = 0`) so the button always hits the network.
-- **The polling effect must NOT depend on `isOffline`**: it reads connectivity through `isOfflineRef` instead. When it was a dependency, every online/offline transition tore down the interval and fired a duplicate request.
-- **Per-attempt timeout**: `AbortSignal` + a `FETCH_TIMEOUT_MS` (10 s) timer, so a hung edge can never leave the refresh spinner running forever. Retries use exponential backoff (`API_RETRY_DELAY * attempt`).
-- **Rates keep their identity when unchanged**: `setRates` maps to the *same objects* when the values are identical, so `displayedRates` stays memoized and the tab components don't re-render on every poll. A new array identity here re-runs the alert-detection effect and every `useMemo` in `HistoryTab`.
-- **State updaters must stay pure**: toasts are fired *outside* `setState` updaters (they use `alertsRef` / `widgetRateIdsRef` for the current value). Side effects inside an updater double-fire in StrictMode.
+## Client fetch layer (`App.tsx`) — hard-earned
+- **Single-flight guard**: `inFlightRef` makes `updateRatesFromApi` a no-op while a request is in flight. The poll timer, the `visibilitychange` listener and the manual refresh can land in the same window; without the guard they stacked up and raced on `setRates`.
+- **Burst rate limit**: `MIN_FETCH_GAP_MS` (15 s) blocks back-to-back refreshes from tab switches. The manual refresh resets the gate (`lastFetchAtRef.current = 0`) so the button always hits the network.
+- **The polling effect must NOT depend on `isOffline`** — it reads connectivity through `isOfflineRef`. When it was a dependency, every online/offline transition tore down the interval and fired a duplicate request.
+- **Per-attempt timeout**: `AbortController` + `FETCH_TIMEOUT_MS` (10 s), so a hung edge can't leave the spinner running forever. Retries back off (`API_RETRY_DELAY * attempt`).
+- **Rate provenance**: `checkedAt` is the time the server serialized the observation, and `source` identifies the provider for each confirmed rate. The client labels results `Consultada`, `Guardada`, or `Estimada`. Offline startup can make one request through an active service worker to recover cached rates. Workbox's `verified-rates` cache requires the `X-Venrate-Cacheable: yes` response header, which full fallback responses omit.
+- **Rates keep their identity when unchanged**: `setRates` maps to the *same objects* when values are identical, so `displayedRates` stays memoized and consumers can reuse unchanged rate objects. History reads observations separately.
+- **State updaters must stay pure**: toasts fire *outside* `setState` updaters (via `alertsRef` / `widgetRateIdsRef` for the current value). Side effects inside an updater double-fire under StrictMode.
 
 ## Design System (Aurora Night)
-- **Theme tokens** use Tailwind 4 `@theme` CSS variables. Always use semantic classes:
-  - Text: `text-on-surface` (NOT `text-white` — breaks light mode)
-  - Accents: `text-primary` / `text-secondary` / `text-tertiary` / `text-success` / `text-warning` / `text-error`
-  - Borders: `border-primary/20`, `border-secondary/20`, etc.
-  - Backgrounds: `bg-primary/10`, `bg-secondary/10`, etc.
-- **Glass utilities**: `glass`, `glass-strong`, `glass-card` (defined in `index.css`). Use `glass-card` for content panels.
-- **Aurora orbs use a small blur**: `filter: blur(32px)` (24px under 768px, 16px under 640px). The gradients are already soft, so the old `blur(80px)` was pure cost — it cost ~11 FPS while scrolling because the filter is re-rasterised for a viewport-sized layer on every composite. Visually identical at 32px.
-- **Fonts**: `font-display` (Space Grotesk) for headings, `font-mono` (JetBrains Mono) for data, `font-sans` (Inter) for body.
-- **Dark/light**: `html.dark` (default) / `html.light` toggle via `App.tsx`. CSS token overrides in `html.light { … }` block.
-- **Reduced motion**: `@media (prefers-reduced-motion: reduce)` disables all animations + hides aurora orbs.
-- **Scrollbars are hidden globally** (`scrollbar-width: none` + `*::-webkit-scrollbar { display: none }` in `index.css`). Don't reintroduce a styled scrollbar; page and containers still scroll normally. `.no-scrollbar` utility exists for internal containers.
+- Theme tokens are Tailwind 4 `@theme` CSS variables — always semantic classes: `text-on-surface` (never `text-white`), `text-primary` / `text-secondary` / `text-tertiary` / `text-success` / `text-warning` / `text-error`, `border-primary/20`, `bg-primary/10`. Hardcoded hex / `text-cyan-400` / `text-emerald-400` etc. break light mode (full list in `RULES.md` §4.1).
+- Glass utilities `glass` / `glass-strong` / `glass-card` live in `index.css`. Content panels → `glass-card`; fixed chrome → `glass-strong`. Don't hand-roll `backdrop-filter`.
+- **Aurora orbs use `filter: blur(32px)`** (24px ≤768 px, 16px ≤640 px). The gradients are already soft, so the old `blur(80px)` was pure cost — it cost ~11 FPS scrolling because the filter re-rasterises a viewport-sized layer on every composite. Visually identical at 32 px.
+- Fonts: `font-display` (Space Grotesk) headings · `font-mono` (JetBrains Mono) data · `font-sans` (Inter) body.
+- Dark/light: `html.dark` (default) / `html.light`, toggled in `App.tsx`; token overrides live in the `html.light { … }` block in `index.css`.
+- `@media (prefers-reduced-motion: reduce)` neutralizes all animations and hides the aurora orbs.
+- Scrollbars are hidden globally (`scrollbar-width: none` + `*::-webkit-scrollbar { display: none }`). Don't reintroduce styled scrollbars; the page still scrolls. `.no-scrollbar` exists for inner containers.
+- **Never `space-y-*` together with negative margins on the same element**: `space-y-*` compiles to `:where(& > :not(:last-child))` (specificity 0,1,0), so a later negative-margin utility wins the cascade. It already overlapped the calculator swap button on mobile. Put negative margins on a wrapper that is not a `space-y` child.
 
-## Mobile & Responsive (Aurora Night on small screens) — hard-earned
-- **Safe areas**: `.pt-safe` / `.pb-safe` utilities in `index.css` wrap `env(safe-area-inset-*)`. All fixed chrome must account for the notch: TopAppBar is `pt-safe`; `main` uses `pt-[calc(6rem+env(safe-area-inset-top,0px))]`; BottomNavBar is `pb-safe`; the toast, offline banner, and root `pb-[calc(7rem+env(safe-area-inset-bottom,0px))]` all use `calc()` + env. Any new fixed/overlay element needs the same treatment.
-- **TopAppBar live time**: below `sm` only the compact form (`EN VIVO · HH:MM`, no seconds) renders — the full `HH:MM:SS PM` string wrapped to two lines at 375px. Both variants exist as sibling spans toggled with `hidden sm:inline` / `sm:hidden`.
-- **CurrencySelect on mobile**: the button shows only the currency code under `sm` (full names like "USD BCV (Oficial)" squeeze the row); the options panel is `right-0` + `max-w-[80vw]` so the dropdown can't overflow the screen edge.
-- **Touch**: `.touch-min` (44×44 min) applies under 640px; buttons globally get `touch-action: manipulation` (kills the 300ms tap delay).
-- **Never fix px widths on the share card**: `ShareableConversionCard` is `w-full max-w-sm` — a fixed `w-[320px]` overflowed 320–375px screens.
-- **Dashboard grids**: the calculator/analysis pair is `grid-cols-1 sm:grid-cols-2 lg:grid-cols-5` with `lg:col-span-3` / `lg:col-span-2` children — keep the col-spans in sync with the parent. The hero rate card stays single-column until `lg` (`text-7xl` doesn't fit two columns at md).
-- **Orientation**: `public/manifest.json` is `"orientation": "any"` (was `portrait`; locked rotation hurt landscape tablets).
-- **Verification**: no test framework — check layouts at 321–375px and assert no horizontal scroll programmatically (`document.documentElement.scrollWidth === window.innerWidth`). The dev server binds `0.0.0.0`, so `PORT=3001 npm run dev` is testable from a phone on the LAN.
+## Mobile & Responsive
+- **Safe areas**: `.pt-safe` / `.pb-safe` wrap `env(safe-area-inset-*)`. Established pattern: `TopAppBar` → `pt-safe`; `BottomNavBar` → `pb-safe`; `main` → `pt-[calc(6rem+env(safe-area-inset-top,0px))]`; root → `pb-[calc(7rem+env(safe-area-inset-bottom,0px))]`; toast → `bottom-[calc(7rem+…)]`; offline banner → `top-[calc(4rem+…)]`. Any new fixed/overlay element needs the same treatment.
+- **TopAppBar status**: shows consultation time and the global state (`CONSULTA`, `GUARDADAS`, `ESTIMADO`, or `SIN DATOS`). Below `sm` it uses the compact time and `ESTIM.` for a full fallback. The dashboard also shows the status of individual rates.
+- **CurrencySelect on mobile**: the button shows only the currency code under `sm` (full names like "USD BCV (Oficial)" squeeze the row); the options panel is `right-0` + `max-w-[80vw]`.
+- **Touch**: `.touch-min` (44×44 min) applies under 640 px; buttons globally get `touch-action: manipulation` (kills the 300 ms tap delay).
+- **Never fixed px widths on the share card**: `ShareableConversionCard` is `w-full max-w-sm` — a fixed `w-[320px]` overflowed 320–375 px screens.
+- **Dashboard grids**: the calculator/analysis pair is `grid-cols-1 sm:grid-cols-2 lg:grid-cols-5` with `lg:col-span-3` / `lg:col-span-2` children — keep the col-spans in sync with the parent. The hero card stays single-column until `lg` (`text-7xl` doesn't fit two columns at `md`).
+- `public/manifest.json` is `"orientation": "any"` (locked rotation hurt landscape tablets).
+- The dev server binds `0.0.0.0`, so `PORT=3001 npm run dev` is testable from a phone on the LAN.
 
 ## Animation Conventions
-- Page transitions: `AnimatePresence mode="wait"` in `App.tsx`, keyed on `activeTab`. Fade + slide + scale (enter 0.2s, exit 0.15s).
-- `layoutId` morphing: bottom nav pill (`nav-pill`), timeframe slider (`time-pill`), spread/forecast tabs (`analysis-pill`).
-- Staggered entrance: each tab uses `containerVariants` + `itemVariants` (spring, stagger 0.04s).
-- Toasts: spring entrance + exit, progress bar animation via `motion.div width 100%→0%` over `TOAST_DURATION`.
-- `Background` component: fixed `-z-10`, pointer-events-none, aurora orbs with CSS keyframe drift. Pauses all orb/grain animations via `.aurora-paused` when the tab is hidden (`visibilitychange` in `Background.tsx`).
+- Page transitions: `AnimatePresence mode="popLayout"` in `App.tsx`, keyed on `activeTab` (enter 0.18 s / exit 0.09 s, ease `[0.32, 0.72, 0, 1]`).
+- `layoutId` morphing for continuity: bottom navigation selection (`nav-pill`) and history timeframe (`time-pill`). `MotionConfig reducedMotion="user"` applies across the app.
+- Staggered entrance per tab: `containerVariants` + `itemVariants` (spring, stagger 0.04 s).
+- Toasts: spring entrance/exit + a `motion.div` width 100 %→0 % progress bar over `TOAST_DURATION`.
+- `Background`: fixed `-z-10`, pointer-events-none, aurora orbs with CSS keyframe drift; pauses orb/grain animations via `.aurora-paused` when the tab is hidden (`visibilitychange` in `Background.tsx`).
 
 ## State Persistence (localStorage)
 | Key | Type | Set in |
 |-----|------|--------|
-| `venrate-alerts` | `PriceAlert[]` | Load on mount, save on every change |
-| `venrate-intelligent-alerts` | `IntelligentAlerts` | Load on mount, save on every change |
-| `isCompactView` | boolean | Already persisted |
-| `isEqualizedToBcv` | boolean | Already persisted |
+| `venrate-alerts` | `PriceAlert[]` | Loaded on mount, saved on every change |
+| `venrate-intelligent-alerts` | `IntelligentAlerts` | Loaded on mount, saved on every change |
+| `isCompactView` | boolean | Saved on toggle |
+| `isEqualizedToBcv` | boolean | Saved on toggle |
+| `venrate-theme` | `dark` or `light` | Loaded and saved in `App.tsx` |
+| `venrate-rate-history-v1` | `RateObservation[]` | Read and written through `src/lib/rateHistory.ts` |
 | `venrate-widgets` | `string[]` (rate ids) | Lifted to `App.tsx`, saved on toggle |
 
-Reset via Settings → "Reiniciar Alertas por Defecto" (sets defaults, persistence effect re-saves them).
+Ajustes → "Restaurar alertas iniciales" asks for confirmation, then replaces the saved price alerts with defaults and resets the stored intelligent-alert preferences. Theme, widgets and local rate history are separate.
 
 ## Components with Quirks
-- **`AnimatedNumber`**: Spring count-up using a single `motion/react` `useMotionValue` + `animate()` + `useTransform`. Requires the `value` prop to change for re-animation. Snap-displays the value (no spring) when `|value - current| < 0.01` to avoid useless animation churn on negligible rate deltas. **HARD-EARNED: `animate()`'s public API takes `duration` in SECONDS** (same unit as `transition={{duration}}`); passing ms clamps to the 10 s max and the number crawls for 10 s. The `Intl.NumberFormat` is cached per precision — `toLocaleString` with options builds a new formatter on every call, and this runs on every animation frame.
-- **`DashboardTab`**: Calculator swap button rotates 180° (spring). Both currency dropdowns list all 4 currencies — VES is selectable as source directly; picking the same currency on both sides auto-swaps (`handleFromChange`/`handleToChange`). Hero rate flashes green/red on API update (ref comparison). Spread gauge bar animates via `motion.div left` with spring. Home rates are filtered by the `widgetRateIds` prop (the widgets selected in Settings). Calculator inputs use dynamic `type` (`"text"` for VES, `"number"` for others) — see VES Formatting below.
-- **`CurrencySelect`**: hand-rolled dropdown (native `<select>` can't render icons; `@headlessui/react` cost 396 kB raw / ~110 kB gzip for a 4-option menu — floating-ui + react-aria + react-stately). Currency icons are emoji flags (`🇺🇸🇪🇺🇻🇪`) + a green `₮` badge for USDT. Keyboard: `ArrowUp/Down` + `Enter` + `Escape`, with `role="combobox"` / `role="listbox"` / `role="option"`. The `excludeId` prop is optional and currently unused (DashboardTab guards same-currency by swapping instead).
-- **`ShareableConversionCard`**: Rendered as a `forwardRef` div, captured with `html-to-image` `toPng` via a `useRef` in `DashboardTab`, then shared through the Web Share API (falls back to download).
-- **`HistoryTab`**: chart is `src/components/RateChart.tsx`, a hand-rolled SVG area chart (Recharts pulled redux + d3 + immer for ~1.2 MB raw / 109 kB gzip). Same three series, gradients, grid, axes and tooltip; `pathLength` animation staggers the draw per series. Mock data scaled to live rates via ratio.
-- **`AlertsTab`**: Form disables button during `isSubmitting` and `submitted` states (2s cooldown). Validation error shows inline `motion.p`.
-- **`BottomNavBar`**: Floating pill container (`glass-strong rounded-3xl`). Active indicator uses `layoutId="nav-pill"` (spring stiffness 380, damping 28).
-- **`TopAppBar`**: Scroll-aware elevation (`glass-strong` or transparent). Live pulse dot with CSS `animate-ping`. Refresh spinner uses `motion.div rotate 360 infinite linear`.
+- **`AnimatedNumber`**: spring count-up on a single `useMotionValue` + `animate()` + `useTransform`. Requires the `value` prop to change to re-animate. Snap-displays (no spring) when `|value - current| < 0.01` to avoid churn on negligible deltas. **HARD-EARNED: `animate()`'s public API takes `duration` in SECONDS** (same unit as `transition={{duration}}`) — passing ms clamps to the 10 s max and the number crawls for 10 s. The `Intl.NumberFormat` is cached per precision: `toLocaleString` with options builds a new formatter on every call, and this runs every animation frame.
+- **`CurrencySelect`**: hand-rolled combobox (native `<select>` can't render icons). Emoji flags (`🇺🇸🇪🇺🇻🇪`) + a green `₮` badge for USDT. Keyboard: `ArrowUp/Down` + `Enter` + `Escape`, with `role="combobox"` / `role="listbox"` / `role="option"`. The `excludeId` prop is optional and currently unused (DashboardTab guards same-currency by swapping instead).
+- **`DashboardTab`**: visible rates follow `widgetRateIds`. Each rate offers **Convertir**, which selects the source currency, preserves the amount and focuses the origin input. Selecting the current destination as the source swaps currencies. Compact view reduces spacing in Inicio. The result lists the status of each rate used, with server consultation time in Caracas when available. Quick amounts and **Limpiar** are grouped in a native disclosure. Brecha states direction and VES per unit, with a magnitude scale that expands beyond 10%.
+- **`ShareableConversionCard`**: the capture includes the conversion's rate statuses and consultation time. Keep the PNG export via lazy `html-to-image` and use Web Share with download as a fallback.
+- **`HistoryTab` and `RateChart`**: show real observations collected on this device while Venrate is open. The client records fresh, sourced observations from `/api/rates`, excludes estimated values, deduplicates by rate and server timestamp, and retains a rolling seven days. There is no server backfill. The SVG displays one currency, uses real timestamp spacing, and breaks the line after gaps over 15 minutes. Touch selects a point, and the native range control exposes its value to keyboard and assistive technology. Daily disclosures use first, last, maximum and minimum **observed** values.
+- **`AlertsTab`**: previews the selected rate and threshold, validates positive amounts with up to two decimals, rejects duplicate conditions and saves immediately. `App.tsx` evaluates crossings on consulted rates while the app is open. Notification permission is requested from an explicit button in Alertas or Ajustes. Intelligent-alert preferences have no trigger logic.
+- **`SettingsTab`**: accessible switches for theme, compact view and USDT equalization. Inline checkboxes apply immediately and keep at least one rate visible. Equalization affects displayed USDT and conversions. History and price alerts use the underlying observed rates.
+- **`BottomNavBar`**: fixed, full-width, edge-to-edge `glass-strong` bar. Its theme surface has **95% opacity** via `.bottom-tab-bar`, with a solid surface when reduced transparency or increased contrast is requested. The four destinations have equal-width hit areas. Only the selected item uses the accent on both icon and label and exposes `aria-current="page"`. Keep `viewport-fit=cover` and `pb-safe` on the bar so its background extends behind the bottom inset.
+- **`TopAppBar`**: scroll-aware elevation, rAF-throttled scroll listener, hoisted `Intl.DateTimeFormat` (never call `toLocaleTimeString` with options in render — it rebuilds a formatter every time). Live pulse dot via CSS `animate-ping`; refresh spinner via `motion.div rotate 360 infinite linear`.
 
 ## VES Formatting (Calculator Inputs) — hard-earned
-The calculator inputs in `DashboardTab` use locale-aware formatting for VES (`es-VE`: dot thousands separator, comma decimal):
-- **Helpers** at the top of `DashboardTab.tsx`: `formatVES` (2 decimals, for display), `formatVESInput` (0–6 decimals, for editing init) and `parseVES` (strips dots, comma→dot, then `parseFloat`).
-- **Dynamic type**: VES inputs use `type="text" inputMode="decimal"`, other currencies use `type="number" step="0.01"`.
-- **Format-on-blur (critical)**: while a VES input is focused it shows the raw typed text (`fromRaw`/`toRaw`); on blur it formats to `formatVES`. Do NOT format live on every keystroke — the old code did and swallowed digits (typed "12" → "1,00" because the forced ",00" suffix became a rounded decimal). `resetVesEdit()` clears the raw/focus state on swap and currency change.
-- **Result decimals**: the non-VES result input shows `parseFloat(convertedAmount.toFixed(convertedAmount < 1 ? 4 : 2))` — 4 decimals for sub-1 results (1 Bs → 0.0013 USD), 2 otherwise. Keeps small conversions from displaying `0.00`.
-- When modifying calculator inputs, preserve this pattern: text input for VES, number input for USD/EUR/USDT.
+Locale-aware `es-VE` (dot thousands, comma decimal) in `DashboardTab.tsx`:
+- Helpers: `formatVES` (2 decimals, display), `formatVESInput` (0–6 decimals, editing init), `parseVES` (strips dots, comma→dot, `parseFloat`).
+- Dynamic type: VES → `type="text" inputMode="decimal"`; USD/EUR/USDT → `type="number" step="0.01"`.
+- **Format-on-blur (critical)**: a focused VES input shows the raw typed text (`fromRaw`/`toRaw`); on blur it formats to `formatVES`. Do NOT format live on every keystroke — the old code did and swallowed digits (typing "12" produced "1,00" because the forced `,00` suffix became a rounded decimal). `resetVesEdit()` clears the raw/focus state on swap and currency change.
+- Result decimals: the non-VES result shows `parseFloat(convertedAmount.toFixed(convertedAmount < 1 ? 4 : 2))` — 4 decimals for sub-1 results (1 Bs → 0.0013 USD), 2 otherwise, so small conversions don't display `0.00`.
 
 ## Critical Gotchas
 
-### Tailwind 4 `space-y` + negative margins
-`space-y-*` compiles to `:where(& > :not(:last-child))`, so its specificity is just the class (0,1,0). A negative-margin utility (`-my-3`) declared later on the same element **wins the cascade** — it's not overridden. This caused the calculator swap button to overlap the currency inputs on mobile (it used `-my-3 relative z-10`). The swap wrapper is now a plain `flex justify-center`. Don't reintroduce negative margins on `space-y` children; put them on a non-`space-y` wrapper instead.
-
-### Lazy Loading with Named Exports
-React.lazy() requires default exports. Components use named exports:
+### Lazy loading with named exports
 ```tsx
 const DashboardTab = lazy(() => import('./components/DashboardTab').then(m => ({ default: m.DashboardTab })));
 ```
 
-### Light Mode
-Never use hardcoded `text-white` or `text-[#eaecfa]`. Use `text-on-surface`. Never use `text-cyan-400`/`text-violet-400`/etc — use `text-primary`/`text-secondary` tokens so they adapt to light mode.
+### Environment keys
+Only three env vars are read: `VITE_POSTHOG_KEY` (`src/lib/analytics.ts`), `PORT` and `NODE_ENV` (`server.ts`). `vite.config.ts` also honors `DISABLE_HMR=true`. The old AI-Studio leftovers (`@google/genai`, `sharp`, `metadata.json`, `GEMINI_API_KEY`/`APP_URL`) were removed in the Vercel migration — don't reintroduce or "wire up" a Gemini integration.
 
-### Environment Keys
-- Only three env vars are actually read: `VITE_POSTHOG_KEY` (`src/lib/analytics.ts`), `PORT` and `NODE_ENV` (`server.ts`). `vite.config.ts` also honors `DISABLE_HMR=true`.
-- The old AI-Studio leftovers (`@google/genai`, `sharp`, `metadata.json`, `GEMINI_API_KEY`/`APP_URL`) were removed in the Vercel migration — don't reintroduce or "wire up" a Gemini integration.
+### Package manager
+**npm only.** `bun.lock` is gitignored and Vercel would auto-detect it and switch package managers.
 
-### Package Manager
-- Use **npm only**. `bun.lock` is gitignored — Vercel auto-detects it and would switch the package manager.
+### Deploy flow
+- GitHub auto-deploys on push to `main` (project `venrate` in `reimen-rs-projects`). First deploy: `vercel --prod`. `VITE_POSTHOG_KEY` lives in Project Settings > Environment Variables and needs a redeploy after changing.
+- The keep-warm action needs the `WARM_URL` secret (full `/api/rates` URL). GitHub scheduled runs can lag ~1 h after a workflow is added or get skipped — verify with a manual `gh workflow run keep-warm.yml`, not by waiting for a `schedule` event.
+- **Don't commit unless explicitly asked** — check `git status` / `git diff` / `git log --oneline -10` first and stage only what is intentional.
 
-### Vercel Deploy
-- GitHub auto-deploys on push to main (project linked: `venrate` in `reimen-rs-projects`). First deploy: `vercel --prod`. Set `VITE_POSTHOG_KEY` in Project Settings > Environment Variables (needs a redeploy after changing).
-- Function source: `shared/vercel-handler.ts` → bundled to `api/rates.js` by the buildCommand (`npm run build:vercel`).
-- Keep-warm action needs the `WARM_URL` secret (full `/api/rates` URL). GitHub scheduled runs can lag ~1h after adding a workflow / sometimes get skipped — verify with a manual `gh workflow run keep-warm.yml`, not just by waiting for `schedule` events.
-
-### No Test Framework
-Verify changes with `npm run lint && npm run build` then manual browser check.
-
-### Windows Development
-- `npm run clean` uses `rm -rf` (Unix only). On Windows PowerShell, run instead: `Remove-Item -Recurse -Force dist`
-- The glob/grep tools may fail if `.zip` files exist in the repo (they try to auto-expand them). Delete any stray zip files.
+### Windows development
+- `npm run clean` uses `rm -rf` (Unix only). In PowerShell: `Remove-Item -Recurse -Force dist`.
+- Stray `.zip` files in the repo break the glob/grep tools — delete them.
