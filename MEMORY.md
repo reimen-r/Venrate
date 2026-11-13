@@ -97,7 +97,9 @@ Cada regla de `RULES.md` nace de un fallo real. No revertirlas sin entender el c
 
 ## 7. Dependencias: Alive vs. Muertas
 
-**Vivas** (usadas): react 19 · vite 6 · tailwindcss 4 (+ `@tailwindcss/vite`) · motion v12 · recharts 3 · @headlessui/react · lucide-react · html-to-image · express · helmet · express-rate-limit · compression · dotenv · vite-plugin-pwa · workbox-window · posthog-js · typescript · tsx · esbuild · @vitejs/plugin-react · @types/*
+**Vivas** (usadas): react 19 · vite 6 · tailwindcss 4 (+ `@tailwindcss/vite`) · motion v12 · lucide-react · html-to-image · express · helmet · express-rate-limit · compression · dotenv · vite-plugin-pwa · workbox-window · posthog-js · typescript · tsx · esbuild · @vitejs/plugin-react · @types/*
+
+**Eliminadas** (reemplazadas por componentes propios, ver `AGENTS.md` §Performance): `recharts` → `src/components/RateChart.tsx` · `@headlessui/react` → `src/components/CurrencySelect.tsx` · Google Fonts → woff2 variables en `src/assets/fonts/`.
 
 **Muertas** (instaladas, referenciadas en ningún lado):
 - `@google/genai` — resto del template de AI Studio

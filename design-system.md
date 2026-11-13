@@ -74,7 +74,7 @@ Todos los tokens se sobrescriben con el mismo rol semántico pero valores claros
 
 ## 3. Tipografía
 
-Cargadas por Google Fonts vía `<link rel="stylesheet">` en `index.html` (con preconnect). **Nunca** `@import` en CSS (render-blocking).
+Autoalojadas en `src/assets/fonts/` como woff2 **variables** (latin / latin-ext / greek) y declaradas con `@font-face` en `src/index.css`. Un archivo por subconjunto cubre todos los pesos → 8 archivos en vez de los 68 que servía Google Fonts. Sin peticiones a terceros; además `html-to-image` puede leer `cssRules` (same-origin) y embebe las fuentes reales en la tarjeta compartida. **Nunca** volver a `@import` en CSS (render-blocking).
 
 | Familia | Tokens | Uso |
 |---------|--------|-----|
@@ -134,7 +134,7 @@ Para paneles internos sobre tarjetas se usa el patrón `bg-white/[0.02] border b
 |-----------|---------|-------------|
 | `AnimatedNumber` | `src/components/AnimatedNumber.tsx` | Conteo con spring (`useMotionValue` + `useSpring` + `useTransform`). Snap cuando `|value - current| < 0.01` para evitar churn en deltas mínimos. Formato es-VE. |
 | `SkeletonCard` / `SkeletonListRow` | `src/components/SkeletonCard.tsx` | Loading shimmer (`--shimmer` keyframes). Grid 3 col en desktop, lista en mobile. |
-| `CurrencySelect` | `src/components/CurrencySelect.tsx` | Listbox de Headless UI con emojis de bandera. Mobile: solo código; `right-0 max-w-[80vw]`. Usa `transition` (no `AnimatePresence`+`static`). |
+| `CurrencySelect` | `src/components/CurrencySelect.tsx` | Combobox propio con emojis de bandera. Mobile: solo código; `right-0 max-w-[80vw]`. Teclado: `ArrowUp/Down` + `Enter` + `Escape`; roles `combobox`/`listbox`/`option`. |
 | `ShareableConversionCard` | `src/components/ShareableConversionCard.tsx` | Tarjeta `forwardRef` para captura `toPng`. `w-full max-w-sm` — nunca px fijo. |
 | `ErrorFallback` | `src/components/ErrorBoundary.tsx` | Pantalla de error del boundary. |
 
@@ -143,7 +143,7 @@ Para paneles internos sobre tarjetas se usa el patrón `bg-white/[0.02] border b
 | Tab | Archivo | Contenido |
 |-----|---------|-----------|
 | Dashboard | `DashboardTab.tsx` | Hero de tasa, calculadora, spread/forecast |
-| Historial | `HistoryTab.tsx` | AreaChart Recharts 24h/7d + desglose OHLC |
+| Historial | `HistoryTab.tsx` | Gráfica de área SVG 24h/7d (`RateChart.tsx`) + desglose OHLC |
 | Alertas | `AlertsTab.tsx` | Form de alerta + lista + alertas inteligentes |
 | Ajustes | `SettingsTab.tsx` | Toggles, notificaciones, widgets, reset |
 
@@ -166,7 +166,7 @@ Todas las animaciones usan `motion/react` (import `motion/react`, no `framer-mot
 
 | Patrón | Valores | Dónde |
 |--------|---------|-------|
-| Transición de tabs | `AnimatePresence mode="wait"` keyed por `activeTab`; enter 0.2 s, exit 0.15 s, ease `[0.32, 0.72, 0, 1]` | `App.tsx` |
+| Transición de tabs | `AnimatePresence mode="popLayout"` keyed por `activeTab`; enter 0.18 s, exit 0.09 s, ease `[0.32, 0.72, 0, 1]` | `App.tsx` |
 | Entrada escalonada | `containerVariants` (stagger 0.04 s) + `itemVariants` (spring stiffness 200, damping 22, mass 0.6) | Todos los tabs |
 | Morphing `layoutId` | `nav-pill` (bottom nav), `time-pill` (24h/7d), `analysis-pill` (Brecha/Proyección). Spring stiffness 380–400, damping 28 | Nav, History, Dashboard |
 | Botones | `whileHover={{ scale: 1.02–1.1 }}` + `whileTap={{ scale: 0.9–0.98 }}` | Global |
@@ -180,7 +180,7 @@ Todas las animaciones usan `motion/react` (import `motion/react`, no `framer-mot
 - **Gauge de spread**: `motion.div left` con spring stiffness 100, damping 18.
 - **Refresh spinner**: `motion.div rotate: 360 infinite linear` (1.4 s) mientras `isFetching`.
 - **Badge nav**: `initial={{ scale: 0 }} animate={{ scale: 1 }}`.
-- **Recharts**: `animationDuration` por serie (600/800/1000 ms) para draw escalonado.
+- **RateChart** (SVG propio): `pathLength` por serie (600/800/1000 ms) para el draw escalonado.
 
 ### Fondo aurora (CSS keyframes)
 

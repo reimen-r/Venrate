@@ -10,7 +10,7 @@ Reglas no negociables del proyecto. Cada regla indica **por qué** existe y **qu
 ## 1. Seguridad 🔴
 
 ### 1.1 `app.set('trust proxy', 1)` es intocable
-`server.ts:11`, **solo en el Express de dev local**. Sin esto, `express-rate-limit` ve la IP del proxy de la LAN para **todos** los usuarios de la red → un solo bucket compartido. En la función Vercel no hay rate limit por IP (per-instancia, inútil); el edge de Vercel absorbe DDoS.
+`server.ts` (search `trust proxy`), **solo en el Express de dev local**. Sin esto, `express-rate-limit` ve la IP del proxy de la LAN para **todos** los usuarios de la red → un solo bucket compartido. En la función Vercel no hay rate limit por IP (per-instancia, inútil); el edge de Vercel absorbe DDoS.
 
 ### 1.2 Todo fetch externo necesita `AbortSignal.timeout(6000)` **y** `redirect: 'error'`
 Aplica a los 4 fetches actuales (er-api USD, er-api EUR, usdt.com.ve, monitordedivisavenezuela) y a cualquier fuente futura.
@@ -35,11 +35,21 @@ El scrape del monitor es un **relleno**, no una fuente. Solo asigna un valor si 
 ### 2.2 `isPlausible()` es mandatory en todo valor entrante
 Rango 500–1500 VES. Existe porque el monitor emite valores corruptos ~10x menores (68 en vez de 773) que antes sobreescribían datos buenos y mostraban montos erróneos en la UI. Un valor fuera de rango nunca llega a `cache`.
 
-### 2.3 `change` se calcula contra el cache anterior
-`pctChange(prev, cur)` — no aleatorio, no inventado. Devuelve 0 cuando no hay previo. Si alguna vez se ve un `change` que no cuadra con el movimiento real, el cálculo está mal, no el dato.
+### 2.3 `change` se calcula contra el último movimiento real de la tasa
+`changeVs(prev, cur)` — no aleatorio, no inventado. Compara contra la entrada de caché anterior (`RateEntry = { price, change }`) y, si el precio **no cambió**, arrastra el cambio ya reportado en vez de volver a 0.
+
+Por qué: la caché se refresca cada 5 min pero la tasa del BCV solo se mueve cada ~2 días, así que comparar contra la entrada anterior reseteaba el badge a `+0.00 %` minutos después del movimiento real — el usuario nunca lo veía.
+
+Si alguna vez se ve un `change` que no cuadra con el movimiento real, el cálculo está mal, no el dato.
 
 ### 2.4 Nunca tocar `MIN_PLAUSIBLE_RATE` / `MAX_PLAUSIBLE_RATE` sin revisar la tasa real del mercado
 El bolívar se revalúa. Si la tasa BCV sale del rango, **subir el rango con justification explícita** — nunca eliminar el guard.
+
+### 2.5 El fallback estimado nunca se cachea ni se presenta como tasa real
+Si *ninguna* fuente responde, `fetchRates()` devuelve valores estimados (random walk) marcados con `isFallback: true`.
+- El servidor debe mandarlos con `Cache-Control: no-store` (Vercel y Express). Con `s-maxage` el edge los habría servido hasta 10 min a todos los usuarios.
+- El cliente debe leer la bandera y etiquetarlos: `TopAppBar` muestra `ESTIMADO` / `ESTIM.` en ámbar en vez de `EN VIVO`.
+- Agregar una fuente nueva no cambia esto: el fallback es el peor caso, no el camino normal.
 
 ---
 
@@ -48,8 +58,11 @@ El bolívar se revalúa. Si la tasa BCV sale del rango, **subir el rango con jus
 ### 3.1 PostHog debe seguir siendo lazy
 `src/lib/analytics.ts` importa `posthog-js` dentro de `requestIdleCallback` (fallback `setTimeout` 3 s). Un import top-level estático mete ~85 kB gz en el camino crítico. Solo inicializa si `VITE_POSTHOG_KEY` está definido.
 
-### 3.2 Las Google Fonts van por `<link rel="stylesheet">` en `index.html`
-Nunca con `@import` en `index.css`: el `@import` es render-blocking (las fuentes se piden después de parsear el CSS). Mantener los `preconnect`.
+### 3.2 Las fuentes están autoalojadas — no reintroducir Google Fonts
+Las tres familias (Inter, JetBrains Mono, Space Grotesk) viven en `src/assets/fonts/` como woff2 **variables** y se declaran con `@font-face` en `src/index.css`. Un archivo por subconjunto (latin / latin-ext / greek) cubre todos los pesos: 8 archivos reemplazan a los 68 que servía Google Fonts.
+- Sin peticiones a terceros: se elimina el handshake DNS/TLS extra y el stylesheet render-blocking.
+- `html-to-image` puede leer `cssRules` (same-origin) y embebe las fuentes reales en la tarjeta compartida. Con el CSS cross-origin de Google caía silenciosamente a fuentes del sistema.
+- No volver al `<link rel="stylesheet">` a `fonts.googleapis.com` ni usar `@import` en CSS.
 
 ### 3.3 Los 4 tabs son `React.lazy`; el dashboard se `modulepreload`ea
 - No convertir los tabs a imports estáticos.
@@ -61,6 +74,12 @@ El `json` del cache es una string pre-serializada. Re-serializar por request es 
 
 ### 3.5 No bajar `build.target: 'esnext'` sin motivo
 Asume navegadores modernos. Bajarlo infla el bundle; cambiarlo solo con una razón real de compatibilidad.
+
+### 3.6 No reintroducir librerías de UI pesadas
+`@headlessui/react` costó 396 kB raw / ~110 kB gzip (floating-ui + react-aria + react-stately) por un menú de 4 opciones; `recharts` costó ~1.2 MB raw (redux + d3 + immer) por un gráfico. Ambos se reemplazaron por componentes propios (`CurrencySelect.tsx`, `RateChart.tsx`).
+- Antes de agregar una dependencia, medir lo que pesa en el chunk, no en el `node_modules`.
+- Referencias (headless-ui, recharts) = 0 en `package.json`.
+- `html-to-image` sí se usa, pero con `import()` dinámico: no lo conviertas en import estático.
 
 ---
 
@@ -147,8 +166,8 @@ No hay framework de tests. `npm run lint` es `tsc --noEmit`.
 ### 7.3 No commitear sin que lo pidan explícitamente
 Revisar `git status`, `git diff`, `git log --oneline -10` antes de cada commit. Solo stagear lo intencional.
 
-### 7.4 No asumir que existe la integración de Gemini
-`@google/genai` y `sharp` están instalados y **referenciados en ninguna parte**. `.env.example` tiene `GEMINI_API_KEY` y `APP_URL`, que son restos del template de AI Studio. Esos dos archivos no son fuente de verdad.
+### 7.4 No reintroducir la integración de Gemini
+`@google/genai` y `sharp` **fueron eliminados** en la migración a Vercel (no están en `package.json` ni en `node_modules`) y `.env.example` ya no tiene `GEMINI_API_KEY` ni `APP_URL`. No reintroducirlos ni "conectar" una integración de Gemini.
 
 ### 7.5 Limpieza en Windows
 `npm run clean` usa `rm -rf` (solo Unix). En PowerShell: `Remove-Item -Recurse -Force dist`.

@@ -103,7 +103,7 @@ El producto resuelve el problema de la **fragmentación de la información cambi
 - **FR-5.5** Nota: actualmente son preferencias de UI; la lógica de disparo automático de los inteligentes es un roadmap (solo el de precio FR-4 está implementado de punta a punta).
 
 ### FR-6 Historial
-- **FR-6.1** Gráfica de área (Recharts) con vistas **24h** (12 puntos generados) y **7 días** (mock escalado a la tasa viva).
+- **FR-6.1** Gráfica de área (SVG propio, `RateChart.tsx`) con vistas **24h** (12 puntos generados) y **7 días** (mock escalado a la tasa viva).
 - **FR-6.2** Tres series simultáneas (BCV USD, BCV EUR, P2P USDT) con tooltip custom y animación escalonada.
 - **FR-6.3** Tarjetas de divisa seleccionables para filtrar el desglose diario.
 - **FR-6.4** Desglose diario con OHLC, filtro Todos/Alzas/Bajas y expandir "Ver Historial de 7 Días".
@@ -125,7 +125,7 @@ El producto resuelve el problema de la **fragmentación de la información cambi
 ### FR-9 PWA / Instalación
 - **FR-9.1** Manifest estático `public/manifest.json` (`display: standalone`, `orientation: any`, iconos 192/512 + maskable).
 - **FR-9.2** Service worker con autoUpdate (`registerType: 'autoUpdate'`).
-- **FR-9.3** Precaché de assets; `NetworkFirst` para `/api/`; `CacheFirst` (1y) para Google Fonts.
+- **FR-9.3** Precaché de assets (incluye los woff2 de las fuentes autoalojadas); `NetworkFirst` para `/api/`.
 - **FR-9.4** `sw.js` y `index.html` se sirven con `no-cache` para permitir actualizaciones.
 
 ---
@@ -158,7 +158,7 @@ El producto resuelve el problema de la **fragmentación de la información cambi
 
 ### Navegación
 - **BottomNavBar flotante** (píldora `glass-strong`) con 4 tabs: Inicio / Historial / Alertas / Ajustes. Indicador activo con `layoutId="nav-pill"`. Badge con el número de alertas activas.
-- Transición de tabs con `AnimatePresence mode="wait"` (fade + slide + scale).
+- Transición de tabs con `AnimatePresence mode="popLayout"` (fade + slide + scale, sin tiempo muerto al cambiar de tab).
 
 ---
 
@@ -206,8 +206,9 @@ El producto resuelve el problema de la **fragmentación de la información cambi
 | Frontend | React 19 · TypeScript · Vite 6 · Tailwind CSS 4 |
 | Backend | Express (SPA + `/api/rates`) |
 | Animación | Motion v12 (`motion/react`) |
-| Gráficos | Recharts 3 |
-| Dropdowns | Headless UI (Listbox) |
+| Gráficos | SVG propio (`RateChart.tsx`) |
+| Dropdowns | Componente propio (`CurrencySelect.tsx`) |
+| Fuentes | woff2 variables autoalojadas |
 | Imagen para compartir | html-to-image |
 | PWA | vite-plugin-pwa + Workbox |
 | Analítica | PostHog (lazy) |

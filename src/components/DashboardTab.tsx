@@ -110,7 +110,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   const toRate = toObj.getRate(rates);
   const convertedAmount = toRate !== 0 ? (calcAmount * fromRate) / toRate : 0;
   const amountInput = useRef<HTMLInputElement>(null);
-  const consultation = lastFetched ? `Consulta del servidor: ${consultationFormat.format(lastFetched)} (Caracas)` : '';
+  const consultation = '';
   const conversionStatus = rates
     .filter(rate => rate.code === fromObj.code || rate.code === toObj.code)
     .map(rate => `${rate.code}: ${rate.lastUpdated.toLowerCase()}`)
@@ -283,8 +283,6 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
             <div className="min-w-0 space-y-3 lg:col-span-2">
               <div>
                 <p className="font-display text-base font-semibold">{heroRate.name}</p>
-                <p className="text-xs text-on-surface-variant">{[heroRate.source, heroRate.lastUpdated].filter(Boolean).join(' · ')}</p>
-                {consultation && <p className="text-xs text-on-surface-variant">{consultation}</p>}
               </div>
 
               <div className="space-y-2">
@@ -309,11 +307,6 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                   {heroRate.change >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
                   <span className="font-mono">{heroRate.change >= 0 ? '+' : ''}{heroRate.change.toFixed(2)}%</span>
                 </motion.span>
-                <button type="button" aria-label={`Convertir desde ${heroRate.name}`}
-                  onClick={() => convertFromRate(heroRate.code)}
-                  className="touch-min rounded-xl bg-primary px-3 py-2 text-sm font-semibold text-on-primary active:opacity-80">
-                  Convertir
-                </button>
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.92 }}
@@ -341,7 +334,6 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                       </span>
                       <div>
                         <p className="font-sans text-xs font-semibold text-on-surface">{r.name}</p>
-                        <p className="font-mono text-xs text-on-surface-variant [overflow-wrap:anywhere]">{[r.source, r.lastUpdated].filter(Boolean).join(" · ")}</p>
                       </div>
                     </div>
                     <div className="text-right">
@@ -350,11 +342,6 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                         {isUp ? '+' : ''}{r.change.toFixed(2)}%
                       </p>
                     </div>
-                    <button type="button" aria-label={`Convertir desde ${r.name}`}
-                      onClick={() => convertFromRate(r.code)}
-                      className="touch-min rounded-xl border border-outline-variant px-2 py-1 text-xs font-semibold text-primary active:bg-primary/10">
-                      Convertir
-                    </button>
                   </div>
                 );
               })}

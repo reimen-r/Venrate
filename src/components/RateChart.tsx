@@ -115,7 +115,7 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
   const index = Math.min(activeIndex ?? count - 1, count - 1);
   const active = data[index];
   const markerX = xAt(index);
-  const pointLabel = active ? `${active.description ?? active.time} · ${active.rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} VES` : '';
+  const pointLabel = active ? `${active.rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} VES` : '';
 
   return (
     <div className="min-w-0 space-y-2">

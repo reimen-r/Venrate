@@ -40,8 +40,8 @@ Documento de arquitectura de **Venrate**, monitor de divisas venezolano (React 1
 | Estilos | Tailwind CSS 4 (`@tailwindcss/vite`) | Tokens `@theme`, dark variant |
 | Backend | Serverless `/api/rates` (Vercel) + Express dev | Lógica compartida en `shared/rates.ts` |
 | Animación | Motion v12 (`motion/react`) | — |
-| Charts | Recharts 3 | AreaChart |
-| Dropdowns | Headless UI (Listbox) | CurrencySelect |
+| Charts | SVG propio (`RateChart.tsx`) | AreaChart sin librería externa |
+| Dropdowns | Componente propio | CurrencySelect (combobox accesible) |
 | PWA | vite-plugin-pwa + Workbox | autoUpdate |
 | Analítica | PostHog (lazy) | `src/lib/analytics.ts` |
 | Seguridad | Headers en `vercel.json` + Helmet/express-rate-limit (solo Express) | — |
@@ -187,7 +187,7 @@ Un solo componente raíz concentra estado y efectos:
 
 ### 5.3 Transición de Tabs
 
-`AnimatePresence mode="wait"` keyed por `activeTab`, fade + slide + scale (0.2 s enter / 0.15 s exit). Dentro de cada tab, entradas escalonadas con `containerVariants`/`itemVariants`.
+`AnimatePresence mode="popLayout"` keyed por `activeTab`, fade + slide + scale (0.18 s enter / 0.09 s exit). `popLayout` y no `wait`: con `wait` la pestaña entrante no se monta hasta que termina de salir la saliente (tiempo muerto); con `popLayout` el montaje es inmediato (~17 ms clic → render, sin layout shift). Dentro de cada tab, entradas escalonadas con `containerVariants`/`itemVariants`.
 
 ### 5.4 Sistema de Alertas (frontend)
 
@@ -213,10 +213,10 @@ Un solo componente raíz concentra estado y efectos:
 ### 5.7 PWA / Service Worker (`vite.config.ts`)
 
 - `registerType: 'autoUpdate'`, `manifest: false` (el manifest es el archivo estático `public/manifest.json`).
-- `workbox.globPatterns`: precache de js/css/html/ico/png/svg/json.
+- `workbox.globPatterns`: precache de js/css/html/ico/png/svg/json/woff2 (`globIgnores` excluye los subconjuntos `latin-ext` y `greek`).
 - Runtime caching:
   - `/api/*` → **NetworkFirst** (timeout 10 s, cache 1 h, 50 entradas).
-  - Google Fonts → **CacheFirst** (1 año, 20 entradas).
+- Las fuentes son locales (`src/assets/fonts/`), no hay caching de terceros.
 - `sw.js` y `index.html` se sirven con `no-cache` para permitir actualizaciones; `/assets` inmutable 1 año.
 
 ---
@@ -262,7 +262,7 @@ Un solo componente raíz concentra estado y efectos:
 | Pre-serialización de cache | `res.send(cache.json)` nunca `res.json()` en el hot path. |
 | Cache SWR | Stale servido en 0 ms; refresh en background. |
 | Code splitting | 4 chunks lazy; dashboard modulepreload; prefetch de los otros 3 a ~2 s. |
-| Google Fonts | `<link rel="stylesheet">` con preconnect (nunca `@import` en CSS). |
+| Fuentes autoalojadas | woff2 variables en `src/assets/fonts/` + `@font-face` en `index.css`. Sin peticiones a terceros. |
 | PostHog lazy | `requestIdleCallback`/setTimeout 3 s; ~85 kB gz fuera del camino crítico. |
 | `build.target: 'esnext'` | Navegadores modernos; bundle menor. |
 | `<style>` tokens | Aurora usa CSS puro (sin librerías de partículas). |
