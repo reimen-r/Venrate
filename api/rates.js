@@ -270,10 +270,10 @@ async function resolveJson(req) {
         return { json: cache.json, isFallback: cache.isFallback };
       }
       waitUntil(refreshPromise.catch(() => void 0));
-      return { json: cache.json, isFallback: cache.isFallback };
+      return { json: cache.json, isFallback: cache.isFallback, stale: true };
     } catch (err) {
       console.error("Rates refresh failed, serving stale cache:", err);
-      return { json: cache.json, isFallback: cache.isFallback };
+      return { json: cache.json, isFallback: cache.isFallback, stale: true };
     }
   }
   try {
@@ -295,11 +295,11 @@ async function handler(req, res) {
     return res.status(405).json({ error: "Method Not Allowed" });
   }
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  const { json, isFallback } = await resolveJson(req);
-  if (!isFallback) res.setHeader("X-Venrate-Cacheable", "yes");
+  const { json, isFallback, stale } = await resolveJson(req);
+  if (!isFallback && !stale) res.setHeader("X-Venrate-Cacheable", "yes");
   res.setHeader(
     "Cache-Control",
-    isFallback ? "no-store" : "public, max-age=30, s-maxage=300, stale-while-revalidate=600"
+    isFallback || stale ? "no-store" : "public, max-age=30, s-maxage=300, stale-while-revalidate=600"
   );
   if (isHead) {
     return res.status(200).end();

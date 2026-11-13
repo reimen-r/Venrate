@@ -47,7 +47,7 @@ async function refreshRates() {
 // Resolve the pre-serialized rates payload for a GET/HEAD hit.
 // 1. Fresh cache -> instant. 2. Expired but present -> stale + refresh
 //    (cron hits refresh synchronously). 3. Cold start -> sync fetch.
-async function resolveJson(req: VercelRequest): Promise<{ json: string; isFallback: boolean }> {
+async function resolveJson(req: VercelRequest): Promise<{ json: string; isFallback: boolean; stale?: boolean }> {
   const now = Date.now();
 
   // 1. Fresh cache (pre-serialized, no JSON.stringify per request)
@@ -69,10 +69,10 @@ async function resolveJson(req: VercelRequest): Promise<{ json: string; isFallba
       // Serve stale instantly; the waitUntil refresh lands in this
       // instance's cache so the next request serves fresh data.
       waitUntil(refreshPromise.catch(() => undefined));
-      return { json: cache.json, isFallback: cache.isFallback };
+      return { json: cache.json, isFallback: cache.isFallback, stale: true };
     } catch (err) {
       console.error('Rates refresh failed, serving stale cache:', err);
-      return { json: cache.json, isFallback: cache.isFallback };
+      return { json: cache.json, isFallback: cache.isFallback, stale: true };
     }
   }
 
@@ -101,14 +101,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
-  const { json, isFallback } = await resolveJson(req);
-  if (!isFallback) res.setHeader("X-Venrate-Cacheable", "yes");
+  const { json, isFallback, stale } = await resolveJson(req);
+  if (!isFallback && !stale) res.setHeader("X-Venrate-Cacheable", "yes");
 
   // Estimated rates must not be cached: the edge would keep serving
   // fabricated numbers to every user for up to 10 minutes.
   res.setHeader(
     'Cache-Control',
-    isFallback
+    isFallback || stale
       ? 'no-store'
       : 'public, max-age=30, s-maxage=300, stale-while-revalidate=600',
   );

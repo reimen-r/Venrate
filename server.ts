@@ -106,7 +106,7 @@ async function startServer() {
       updateRatesInBackground().catch((err) => {
         console.warn("Background rate refresh failed:", err);
       });
-      setCacheHeaders(res, cache.isFallback);
+      res.setHeader('Cache-Control', 'no-store');
       return res.send(cache.json);
     }
 
