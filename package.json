@@ -14,6 +14,8 @@
     "build:vercel": "vite build && npm run bundle:function"
   },
   "dependencies": {
+    "@sentry/react": "^11.14.0",
+    "@sentry/tracing": "^7.120.4",
     "@tailwindcss/vite": "^4.1.14",
     "@vercel/functions": "^3.9.9",
     "@vercel/node": "^16.0.2",

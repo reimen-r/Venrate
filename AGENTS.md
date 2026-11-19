@@ -165,3 +165,4 @@ Only three env vars are read: `VITE_POSTHOG_KEY` (`src/lib/analytics.ts`), `PORT
 
 - No `opencode.json` / `.cursor` rules / extra instruction files in repo; `AGENTS.md`, `RULES.md`, `MEMORY.md`, `architecture.md`, `design-system.md` are the main guidance sources.
 - **Stray `.zip` files break glob/grep tooling — delete them if they appear.**
+- **Sentry**: if `VITE_SENTRY_DSN` is set, Sentry initializes after the React root renders (see `src/main.tsx`). DSN is configured in Vercel Project Settings > Environment Variables; changing it requires a redeploy. Without the DSN, Sentry is not activated and the critical path is unaffected.
