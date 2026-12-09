@@ -28,6 +28,7 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, observa
   const [timeframe, setTimeframe] = useState<'24h' | '7d'>('24h');
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [filterType, setFilterType] = useState<'all' | 'up' | 'down'>('all');
+  const [selectedDay, setSelectedDay] = useState('');
 
   const selectedId = { USD: 'bcvUsd', EUR: 'bcvEur', USDT: 'binanceP2p' }[activeHistoryCurrency];
   const now = Date.now();
@@ -63,11 +64,16 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, observa
     };
   });
 
-  const filteredDb = db.filter(item => {
-    if (filterType === 'up') return item.count > 1 && item.close > item.open;
-    if (filterType === 'down') return item.count > 1 && item.close < item.open;
-    return true;
-  });
+  // Day search over the days that actually have observations (rolling 7 days).
+  // Falls back to "all days" when the chosen day has no data for this currency.
+  const effectiveDay = db.some(item => item.date === selectedDay) ? selectedDay : '';
+  const filteredDb = db
+    .filter(item => {
+      if (filterType === 'up') return item.count > 1 && item.close > item.open;
+      if (filterType === 'down') return item.count > 1 && item.close < item.open;
+      return true;
+    })
+    .filter(item => !effectiveDay || item.date === effectiveDay);
   const displayedDb = showAllHistory ? filteredDb : filteredDb.slice(0, 3);
 
   const currencyCards = [
@@ -140,18 +146,37 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, observa
       <motion.section variants={itemVariants} className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-xl font-bold text-on-surface">Observaciones por día</h3>
-          <div className="flex flex-wrap bg-white/[0.03] rounded-xl p-1 gap-1">
-            {(['all', 'up', 'down'] as const).map(f => (
-              <button
-                key={f}
-                onClick={() => { setFilterType(f); onTriggerToast(`Filtrando: ${f === 'all' ? 'todos' : f === 'up' ? 'alzas' : 'bajas'}`, 'info'); }}
-                className={`px-3.5 py-1.5 rounded-[10px] text-[10px] font-mono uppercase font-bold tracking-wider transition-colors cursor-pointer ${
-                  filterType === f ? 'bg-primary/15 text-primary/90' : 'text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                {f === 'all' ? 'Todos' : f === 'up' ? 'Alzas' : 'Bajas'}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            {db.length > 0 && (
+              <div className="relative">
+                <label htmlFor="history-day" className="sr-only">Buscar por día</label>
+                <select
+                  id="history-day"
+                  value={effectiveDay}
+                  onChange={event => setSelectedDay(event.target.value)}
+                  className="min-w-0 max-w-[11rem] touch-min appearance-none rounded-xl border border-white/[0.06] bg-white/[0.02] pl-3 pr-8 py-2 text-sm text-on-surface focus:border-primary/30 cursor-pointer"
+                >
+                  <option value="" className="bg-surface-bright">Todos los días</option>
+                  {db.map(item => (
+                    <option key={item.date} value={item.date} className="bg-surface-bright">{item.date}</option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
+              </div>
+            )}
+            <div className="flex flex-wrap bg-white/[0.03] rounded-xl p-1 gap-1">
+              {(['all', 'up', 'down'] as const).map(f => (
+                <button
+                  key={f}
+                  onClick={() => { setFilterType(f); onTriggerToast(`Filtrando: ${f === 'all' ? 'todos' : f === 'up' ? 'alzas' : 'bajas'}`, 'info'); }}
+                  className={`px-3.5 py-1.5 rounded-[10px] text-[10px] font-mono uppercase font-bold tracking-wider transition-colors cursor-pointer ${
+                    filterType === f ? 'bg-primary/15 text-primary/90' : 'text-slate-500 hover:text-slate-300'
+                  }`}
+                >
+                  {f === 'all' ? 'Todos' : f === 'up' ? 'Alzas' : 'Bajas'}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -165,7 +190,7 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, observa
               displayedDb.map(item => {
                 const dailyChange = item.close - item.open;
                 return (
-                  <details key={item.date + activeHistoryCurrency} className="glass-card rounded-2xl p-3 sm:p-5">
+                  <details key={item.date + activeHistoryCurrency} open={effectiveDay !== ''} className="glass-card rounded-2xl p-3 sm:p-5">
                     <summary className="cursor-pointer rounded-lg p-1 [overflow-wrap:anywhere]">
                       <span className="font-semibold">{item.date}</span>
                       {' · Última '}
