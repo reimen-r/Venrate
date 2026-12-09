@@ -207,7 +207,7 @@ Un solo componente raíz concentra estado y efectos:
 
 - Datos **mock** (`MOCK_*_HISTORY`) escalados a la tasa viva por ratio (`liveRate / raw[0].rate`).
 - 24h: 12 puntos generados por `generate24hData` (onda seno + semilla por currency).
-- `chartData` une las 3 series con los mismos timestamps. Dominio Y calculado con padding ±5.
+- `chartData` une las 3 series con los mismos timestamps. Dominio Y proporcional al rango observado (padding ~20% por lado, ticks nice 1/2/5×10^n); área bajo la línea dentro de los segmentos observados y puente punteado sin relleno en huecos >15 min.
 - En modo ecualizado, USDT usa la tasa BCV.
 
 ### 5.7 PWA / Service Worker (`vite.config.ts`)
