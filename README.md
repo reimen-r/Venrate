@@ -52,14 +52,16 @@ It is built as a lightweight, installable **Progressive Web App (PWA)** designed
 - **Spread analysis:** compares the official rate against the P2P market as a percentage and in `VES` per unit, with a visual scale that adapts beyond 10 %.
 
 ### 🧮 Calculator and shareable card
-- **Bidirectional conversion:** converts between `VES`, `USD (BCV)`, `EUR (BCV)` and `USDT (P2P)`, with a **Convert** shortcut straight from each rate card.
+- **Bidirectional conversion:** converts between `VES`, `USD (BCV)`, `EUR (BCV)` and `USDT (P2P)`, with a **Convert** shortcut straight from each rate card. A "Rate of" selector lists the last 15 calendar days and can price the conversion with the rate in force on the chosen day (last observation that day, carried forward when unobserved; days before the first recorded observation are disabled), labeling the exact observation used.
 - **Precise `es-VE` formatting:** dot thousands separator and comma decimal; formatting happens on blur (*on-blur*) so typing is never interrupted, and results under `1` automatically show 4 decimals.
 - **Image export:** generates PNG cards (`html-to-image` loaded on demand) with self-hosted fonts and shares them via the **Web Share API** (with direct download as a fallback).
 
 ### 📉 Real local history
-- **On-device observations:** automatically records verified queries received while the app is open (`localStorage`), filtering out estimates and deduplicating by currency and server timestamp over a rolling **7-day** window.
+- **On-device observations:** automatically records verified queries received while the app is open (`localStorage`), filtering out estimates and deduplicating by currency and server timestamp over a rolling **15-day** window (the daily breakdown shows the last 15 days; the chart toggles between 24h/7d/15d).
 - **Hand-rolled SVG chart (`RateChart.tsx`):** real timestamp spacing, area fill only inside observed segments (gaps over 15 minutes are bridged with a faint dotted line, no fill), a Y domain scaled to the observed range so small moves stay visible, touch interaction and a native, keyboard-accessible slider.
-- **Daily breakdown:** per-date summary with first, last, maximum and minimum observed values, trend filters (all/up/down) and a day-search select limited to days that actually have observations.
+- **Daily breakdown:** per-date summary with first, last, maximum and minimum observed values, trend filters (all/up/down, close vs. previous day's close), a tappable 15-day strip (one cell per calendar day, dotted when observed) that focuses both list and chart, and per-day consultation count, time range and sparkline.
+- **BCV vs P2P comparison:** optional overlay of the USD BCV and Binance P2P (USDT) series indexed to 100 in the same chart, with a dual per-point readout.
+- **Export and erase:** download the selected currency's 15-day history as CSV, or wipe the local history behind a two-step confirmation.
 
 ### 🔔 Alerts and customization
 - **Price alerts:** configure thresholds (`>`, `<`, `=`) with validation up to 2 decimals and duplicate prevention; when a threshold is crossed while the app is open it fires a toast, a native browser notification and vibration.
@@ -90,7 +92,7 @@ PWA client (React 19 + Workbox)
 /api/rates endpoint (Vercel Serverless or local Express)
    │  5-min in-memory cache · Stale-While-Revalidate · Pre-serialized JSON
    ├──► open.er-api.com (/latest/USD and /latest/EUR)  ──► Primary BCV USD / EUR
-   ├──► www.usdt.com.ve                              ──► Primary Binance P2P (USDT)
+   ├──► p2p.binance.com (direct ads API)             ──► Primary Binance P2P (USDT), usdt.com.ve fallback
    └──► www.monitordedivisavenezuela.com             ──► Secondary filler / parallel
 ```
 
@@ -194,7 +196,7 @@ Venrate/
 │   ├── lib/
 │   │   ├── analytics.ts             # Lazy PostHog initialization
 │   │   ├── notifications.ts         # Native notifications and vibration
-│   │   └── rateHistory.ts           # Local persistence of real observations (7 days)
+│   │   └── rateHistory.ts           # Local persistence of real observations (15 days)
 │   ├── App.tsx                      # Global state, single-flight polling and alerts
 │   ├── constants.ts                 # Intervals and configuration thresholds
 │   ├── index.css                    # Tailwind CSS 4 + Aurora Night design system
