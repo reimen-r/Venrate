@@ -11,11 +11,17 @@ export interface ChartPoint {
   rate: number;
   checkedAt: number;
   description?: string;
+  /** Caracas calendar-day label (e.g. "30 nov. 2026"), precomputed by the parent. */
+  day?: string;
 }
 
 interface RateChartProps {
   data: ChartPoint[];
   currency: string;
+  /** Point to activate when it changes (e.g. last point of a searched day); null resets to latest. */
+  focusedIndex?: number | null;
+  /** Optional second series, plotted indexed to 100 at its first point (compare mode). */
+  seriesB?: { data: ChartPoint[]; label: string } | null;
 }
 
 const PADDING = { top: 10, right: 10, bottom: 22, left: 48 };
@@ -48,10 +54,14 @@ function useElementSize(ref: React.RefObject<HTMLElement | null>) {
   return size;
 }
 
-export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
+export const RateChart: React.FC<RateChartProps> = ({ data, currency, focusedIndex, seriesB }) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(wrapperRef);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (focusedIndex !== undefined) setActiveIndex(focusedIndex);
+  }, [focusedIndex]);
 
   const count = data.length;
   const plotW = Math.max(width - PADDING.left - PADDING.right, 0);
@@ -63,8 +73,18 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
   // range (~20% per side) and ticks snap to a nice step (1/2/5 × 10^n), so
   // small real moves fill the chart without inventing a % axis. A flat
   // series keeps ~0.5% of the value as padding so the line sits mid-chart.
-  const minRate = Math.min(...data.map(point => point.rate));
-  const maxRate = Math.max(...data.map(point => point.rate));
+  // Compare mode indexes both series to 100 at their first point so BCV and
+  // P2P (different absolute levels) share one axis.
+  const primaryValues = useMemo(
+    () => (seriesB ? data.map(point => (point.rate / (data[0]?.rate || 1)) * 100) : data.map(point => point.rate)),
+    [data, seriesB],
+  );
+  const secondaryValues = useMemo(
+    () => (seriesB ? seriesB.data.map(point => (point.rate / (seriesB.data[0]?.rate || 1)) * 100) : []),
+    [seriesB],
+  );
+  const minRate = Math.min(...primaryValues, ...secondaryValues);
+  const maxRate = Math.max(...primaryValues, ...secondaryValues);
   const rateRange = maxRate - minRate;
   const isFlat = rateRange === 0;
   const flatPad = Math.max(1, Math.abs(minRate) * 0.005);
@@ -99,7 +119,7 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
   // dotted bridge so the trajectory stays readable without presenting the
   // unobserved stretch as data. Points where the rate actually changed
   // get a marker, so the eye lands on the moves, not on flat stretches.
-  const { line, area, bridges, isolated, changePoints } = useMemo(() => {
+  const { line, lineB, bridgesB, isolatedB, area, bridges, isolated, changePoints } = useMemo(() => {
     const isolated: number[] = [];
     const changePoints: number[] = [];
     const bridges: Array<{ key: number; x1: number; y1: number; x2: number; y2: number }> = [];
@@ -119,7 +139,7 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
         continue;
       }
       const path = segment
-        .map((index, position) => `${position === 0 ? 'M' : 'L'}${xAt(index).toFixed(2)},${yAt(data[index].rate).toFixed(2)}`)
+        .map((index, position) => `${position === 0 ? 'M' : 'L'}${xAt(index).toFixed(2)},${yAt(primaryValues[index]).toFixed(2)}`)
         .join('');
       solidParts.push(path);
       areaParts.push(
@@ -132,15 +152,53 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
         bridges.push({
           key: data[index].checkedAt,
           x1: xAt(index - 1),
-          y1: yAt(data[index - 1].rate),
+          y1: yAt(primaryValues[index - 1]),
           x2: xAt(index),
-          y2: yAt(data[index].rate),
+          y2: yAt(primaryValues[index]),
         });
       }
     }
 
-    return { line: solidParts.join(' '), area: areaParts.join(' '), bridges, isolated, changePoints };
-  }, [data, count, xAt, yAt, baseY]);
+    // Second series: same gap splitting, no area fill, x from its own timestamps.
+    // Bridges + isolated dots mirror the primary so sparse B data stays readable.
+    const secondaryParts: string[] = [];
+    const bridgesB: Array<{ key: number; x1: number; y1: number; x2: number; y2: number }> = [];
+    const isolatedB: Array<{ key: number; x: number; y: number }> = [];
+    if (seriesB && seriesB.data.length > 1) {
+      const xForTime = (t: number) =>
+        PADDING.left + (timeSpan ? Math.min(1, Math.max(0, (t - firstTime) / timeSpan)) : 0.5) * plotW;
+      const bSegments: number[][] = [];
+      seriesB.data.forEach((point, index) => {
+        if (index === 0 || point.checkedAt - seriesB.data[index - 1].checkedAt > GAP_MS) bSegments.push([index]);
+        else bSegments[bSegments.length - 1].push(index);
+      });
+      for (const segment of bSegments) {
+        if (segment.length === 1) {
+          const only = seriesB.data[segment[0]];
+          isolatedB.push({ key: only.checkedAt, x: xForTime(only.checkedAt), y: yAt(secondaryValues[segment[0]]) });
+          continue;
+        }
+        secondaryParts.push(
+          segment
+            .map((index, position) => `${position === 0 ? 'M' : 'L'}${xForTime(seriesB.data[index].checkedAt).toFixed(2)},${yAt(secondaryValues[index]).toFixed(2)}`)
+            .join(''),
+        );
+      }
+      for (let index = 1; index < seriesB.data.length; index++) {
+        if (seriesB.data[index].checkedAt - seriesB.data[index - 1].checkedAt > GAP_MS) {
+          bridgesB.push({
+            key: seriesB.data[index].checkedAt,
+            x1: xForTime(seriesB.data[index - 1].checkedAt),
+            y1: yAt(secondaryValues[index - 1]),
+            x2: xForTime(seriesB.data[index].checkedAt),
+            y2: yAt(secondaryValues[index]),
+          });
+        }
+      }
+    }
+
+    return { line: solidParts.join(' '), lineB: secondaryParts.join(' '), bridgesB, isolatedB, area: areaParts.join(' '), bridges, isolated, changePoints };
+  }, [data, count, xAt, yAt, baseY, primaryValues, secondaryValues, seriesB, firstTime, timeSpan, plotW]);
 
   // Horizontal grid + Y axis ticks (nice step computed above)
   const yTicks = useMemo(() => {
@@ -160,7 +218,10 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
     const labels = [{ x: xAt(0), label: data[0].time }];
     if (count > 2 && plotW >= 420) {
       const middle = Math.floor(count / 2);
-      labels.push({ x: xAt(middle), label: data[middle].time });
+      const middleX = xAt(middle);
+      if (middleX > xAt(0) + 90 && middleX < xAt(count - 1) - 90) {
+        labels.push({ x: middleX, label: data[middle].time });
+      }
     }
     labels.push({ x: xAt(count - 1), label: data[count - 1].time });
     return labels;
@@ -188,6 +249,31 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
     activeDelta === null || activeDelta === 0
       ? null
       : `${activeDelta > 0 ? '+' : ''}${rateFormatter.format(activeDelta)} VES vs. anterior`;
+
+  // Compare mode: nearest secondary point to the active primary timestamp.
+  const secondaryIndex =
+    seriesB && active
+      ? seriesB.data.reduce(
+          (best, point, i) =>
+            Math.abs(point.checkedAt - active.checkedAt) < Math.abs(seriesB.data[best].checkedAt - active.checkedAt) ? i : best,
+          0,
+        )
+      : -1;
+  const secondaryPoint = secondaryIndex >= 0 ? seriesB?.data[secondaryIndex] : undefined;
+  // Hide the secondary readout/marker when its nearest point is far in time:
+  // pairing hours-apart values as simultaneous would mislead.
+  const secondaryNearby =
+    secondaryPoint && active && Math.abs(secondaryPoint.checkedAt - active.checkedAt) <= GAP_MS ? secondaryPoint : undefined;
+  const secondaryX = secondaryPoint
+    ? PADDING.left + (timeSpan ? Math.min(1, Math.max(0, (secondaryPoint.checkedAt - firstTime) / timeSpan)) : 0.5) * plotW
+    : 0;
+  const ariaValueText = [
+    pointLabel,
+    seriesB && secondaryNearby ? `${seriesB.label} ${rateFormatter.format(secondaryNearby.rate)} VES` : null,
+    activeDetail || null,
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <div className="min-w-0 space-y-2">
@@ -273,6 +359,14 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
               ))}
             </g>
 
+            {bridgesB.length > 0 && (
+              <g stroke="var(--color-secondary)" strokeWidth={1.5} strokeLinecap="round" strokeDasharray="2 4" opacity={0.45}>
+                {bridgesB.map(bridge => (
+                  <line key={bridge.key} x1={bridge.x1} y1={bridge.y1} x2={bridge.x2} y2={bridge.y2} />
+                ))}
+              </g>
+            )}
+
             {area && (
               <motion.path
                 d={area}
@@ -311,11 +405,18 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
               </>
             )}
 
+            {lineB && (
+              <path d={lineB} fill="none" stroke="var(--color-secondary)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" opacity={0.9} />
+            )}
+            {isolatedB.map(point => (
+              <circle key={`isolated-b-${point.key}`} cx={point.x} cy={point.y} r={3} fill="var(--color-secondary)" stroke="var(--color-background)" strokeWidth={1.5} />
+            ))}
+
             {changePoints.map(i => (
               <circle
                 key={`change-${data[i].checkedAt}`}
                 cx={xAt(i)}
-                cy={yAt(data[i].rate)}
+                cy={yAt(primaryValues[i])}
                 r={3.5}
                 fill="var(--color-primary)"
                 stroke="var(--color-background)"
@@ -324,10 +425,10 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
             ))}
             {isolated.map(i => (
               <g key={`isolated-${data[i].checkedAt}`}>
-                <circle cx={xAt(i)} cy={yAt(data[i].rate)} r={7} fill="var(--color-primary)" opacity={0.18} />
+                <circle cx={xAt(i)} cy={yAt(primaryValues[i])} r={7} fill="var(--color-primary)" opacity={0.18} />
                 <circle
                   cx={xAt(i)}
-                  cy={yAt(data[i].rate)}
+                  cy={yAt(primaryValues[i])}
                   r={3.5}
                   fill="var(--color-primary)"
                   stroke="var(--color-background)"
@@ -347,15 +448,25 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
                   strokeDasharray="3 3"
                   opacity={0.7}
                 />
-                <circle cx={markerX} cy={yAt(active.rate)} r={9} fill="var(--color-primary)" opacity={0.18} />
+                <circle cx={markerX} cy={yAt(primaryValues[index])} r={9} fill="var(--color-primary)" opacity={0.18} />
                 <circle
                   cx={markerX}
-                  cy={yAt(active.rate)}
+                  cy={yAt(primaryValues[index])}
                   r={4.5}
                   fill="var(--color-primary)"
                   stroke="var(--color-background)"
                   strokeWidth={2}
                 />
+                {seriesB && secondaryNearby && secondaryIndex >= 0 && (
+                  <circle
+                    cx={secondaryX}
+                    cy={yAt(secondaryValues[secondaryIndex])}
+                    r={4.5}
+                    fill="var(--color-secondary)"
+                    stroke="var(--color-background)"
+                    strokeWidth={2}
+                  />
+                )}
               </>
             )}
           </svg>
@@ -368,6 +479,9 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
             {activeDeltaLabel && (
               <span className={activeDelta !== null && activeDelta > 0 ? 'text-success' : 'text-error'}>{activeDeltaLabel}</span>
             )}
+            {seriesB && secondaryNearby && (
+              <span className="text-secondary">{seriesB.label}: {rateFormatter.format(secondaryNearby.rate)} VES</span>
+            )}
           </p>
           {count > 1 && <input
             type="range"
@@ -375,7 +489,7 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency }) => {
             max={count - 1}
             value={index}
             aria-label={`Punto del gráfico de ${currency}`}
-            aria-valuetext={activeDetail ? `${pointLabel}, ${activeDetail}` : pointLabel}
+            aria-valuetext={ariaValueText}
             onChange={event => setActiveIndex(event.currentTarget.valueAsNumber)}
             className="h-11 w-full accent-primary"
           />}

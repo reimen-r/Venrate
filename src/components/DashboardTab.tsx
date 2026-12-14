@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { ArrowUpDown, Calculator, TrendingDown, TrendingUp, AlertCircle, Share2, Activity, Scale, X } from 'lucide-react';
+import { ArrowUpDown, Calculator, ChevronDown, TrendingDown, TrendingUp, AlertCircle, Share2, Activity, Scale, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ExchangeRate } from '../types';
 import { AnimatedNumber } from './AnimatedNumber';
@@ -7,6 +7,7 @@ import { SkeletonCard, SkeletonListRow } from './SkeletonCard';
 import { SPREAD_HEALTHY_THRESHOLD, SPREAD_MODERATE_THRESHOLD, SPREAD_MAX_SCALE } from '../constants';
 import { ShareableConversionCard } from './ShareableConversionCard';
 import { CurrencySelect } from './CurrencySelect';
+import { DAY_MS, HISTORY_RETENTION_MS, type RateObservation } from '../lib/rateHistory';
 
 export const CALCULATOR_CURRENCIES = [
   { id: 'VES', name: 'Bolívares (VES)', code: 'VES', getRate: () => 1 },
@@ -17,6 +18,7 @@ export const CALCULATOR_CURRENCIES = [
 
 interface DashboardTabProps {
   rates: ExchangeRate[];
+  observations?: RateObservation[];
   onTriggerToast: (message: string, type: 'success' | 'info' | 'error') => void;
   isEqualizedToBcv?: boolean;
   isInitialLoading?: boolean;
@@ -29,6 +31,17 @@ const consultationFormat = new Intl.DateTimeFormat('es-VE', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Caracas',
 });
 const spreadFormat = new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// YYYY-MM-DD in Caracas: sortable/comparable day keys for historical rates.
+// Built from formatToParts so the shape never depends on locale conventions.
+const caracasDayParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas', year: 'numeric', month: '2-digit', day: '2-digit' });
+const caracasDayKey = (ts: number) => {
+  const parts = caracasDayParts.formatToParts(ts);
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+};
+const historicalDayFormat = new Intl.DateTimeFormat('es-VE', { dateStyle: 'medium', timeZone: 'America/Caracas' });
+const historicalStampFormat = new Intl.DateTimeFormat('es-VE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Caracas' });
+const OBS_ID_BY_CALC: Record<string, string | null> = { VES: null, USD_B: 'bcvUsd', EUR: 'bcvEur', USDT: 'binanceP2p' };
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -70,6 +83,7 @@ const getSpreadLevel = (spreadPct: number) => {
 
 export const DashboardTab = React.memo<DashboardTabProps>(({
   rates,
+  observations = [],
   onTriggerToast,
   isEqualizedToBcv = false,
   isInitialLoading = false,
@@ -82,6 +96,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   const [calcAmount, setCalcAmount] = useState<number>(1);
   const [swapped, setSwapped] = useState(false);
   const [shareNote, setShareNote] = useState<string>('');
+  const [rateDay, setRateDay] = useState('');
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState<boolean>(false);
   const shareCardRef = useRef<HTMLDivElement>(null);
@@ -106,8 +121,67 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
     () => CALCULATOR_CURRENCIES.find(c => c.id === toCurrency) || CALCULATOR_CURRENCIES[0],
     [toCurrency],
   );
-  const fromRate = fromObj.getRate(rates);
-  const toRate = toObj.getRate(rates);
+  // Historical rate mode: each leg resolves to its last observation on the
+  // chosen Caracas day (or the most recent before it, carry-forward).
+  const legObsId = (calcId: string) => {
+    const obsId = OBS_ID_BY_CALC[calcId] ?? null;
+    return isEqualizedToBcv && obsId === 'binanceP2p' ? 'bcvUsd' : obsId;
+  };
+  const fromObsId = legObsId(fromCurrency);
+  const toObsId = legObsId(toCurrency);
+  // Precompute per-leg lists with Caracas day keys ONCE per observations
+  // change: resolution must stay cheap on every calculator keystroke.
+  const legObsById = useMemo(() => {
+    const retentionStart = Date.now() - HISTORY_RETENTION_MS;
+    const byId = new Map<string, Array<{ checkedAt: number; price: number; dayKey: string }>>();
+    for (const item of observations) {
+      if (item.checkedAt < retentionStart) continue;
+      const entry = { checkedAt: item.checkedAt, price: item.price, dayKey: caracasDayKey(item.checkedAt) };
+      const list = byId.get(item.id);
+      if (list) list.push(entry);
+      else byId.set(item.id, [entry]);
+    }
+    for (const list of byId.values()) list.sort((a, b) => a.checkedAt - b.checkedAt);
+    return byId;
+  }, [observations]);
+  const candidateForDay = (obsId: string | null, dayKey: string) => {
+    if (!obsId) return { price: 1, checkedAt: null as number | null };
+    const list = legObsById.get(obsId);
+    if (!list) return null;
+    let candidate: { checkedAt: number; price: number } | null = null;
+    for (const item of list) {
+      if (item.dayKey > dayKey) break;
+      candidate = item;
+    }
+    return candidate ? { price: candidate.price, checkedAt: candidate.checkedAt } : null;
+  };
+  // Full last-15-calendar-days list: intermediate days without observations
+  // stay selectable via carry-forward; days before the first observation for
+  // either leg have no candidate and render disabled ("sin datos"). Today's
+  // entry resolves to today's last observation, not live — label says so.
+  const availableRateDays = useMemo(() => {
+    const nowTs = Date.now();
+    const todayKey = caracasDayKey(nowTs);
+    return Array.from({ length: HISTORY_RETENTION_MS / DAY_MS }, (_, i) => {
+      const ts = nowTs - i * DAY_MS;
+      const key = caracasDayKey(ts);
+      const resolvable = Boolean(candidateForDay(fromObsId, key) && candidateForDay(toObsId, key));
+      const baseLabel = historicalDayFormat.format(ts);
+      const label = !resolvable
+        ? `${baseLabel} · sin datos`
+        : key === todayKey
+          ? `${baseLabel} · última observación`
+          : baseLabel;
+      return { key, label, resolvable };
+    });
+    // candidateForDay reads legObsById; both legs are deps via fromObsId/toObsId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [legObsById, fromObsId, toObsId]);
+  const effectiveRateDay = availableRateDays.find(day => day.key === rateDay && day.resolvable)?.key ?? '';
+  const historicalFrom = effectiveRateDay ? candidateForDay(fromObsId, effectiveRateDay) : null;
+  const historicalTo = effectiveRateDay ? candidateForDay(toObsId, effectiveRateDay) : null;
+  const fromRate = historicalFrom?.price ?? fromObj.getRate(rates);
+  const toRate = historicalTo?.price ?? toObj.getRate(rates);
   const convertedAmount = toRate !== 0 ? (calcAmount * fromRate) / toRate : 0;
   const amountInput = useRef<HTMLInputElement>(null);
   const consultation = '';
@@ -115,7 +189,18 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
     .filter(rate => rate.code === fromObj.code || rate.code === toObj.code)
     .map(rate => `${rate.code}: ${rate.lastUpdated.toLowerCase()}`)
     .join(' · ');
-  const conversionContext = [conversionStatus, consultation].filter(Boolean).join(' · ');
+  const stampFor = (checkedAt: number | null | undefined) =>
+    checkedAt ? historicalStampFormat.format(checkedAt) : null;
+  const historicalStamps: string[] = [];
+  if (historicalFrom?.checkedAt) {
+    historicalStamps.push(`${fromObj.code} observada el ${stampFor(historicalFrom.checkedAt)}`);
+  }
+  if (historicalTo?.checkedAt && historicalTo.checkedAt !== historicalFrom?.checkedAt) {
+    historicalStamps.push(`${toObj.code} observada el ${stampFor(historicalTo.checkedAt)}`);
+  }
+  const conversionContext = effectiveRateDay
+    ? `Tasa histórica del ${availableRateDays.find(day => day.key === effectiveRateDay)?.label.replace(/ · sin datos$/, '') ?? effectiveRateDay}${historicalStamps.length ? ` · ${historicalStamps.join(' · ')} (Caracas)` : ''}`
+    : [conversionStatus, consultation].filter(Boolean).join(' · ');
 
   const handleSwapCurrencies = () => {
     resetVesEdit();
@@ -365,6 +450,26 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </div>
             </div>
           </div>
+
+          {availableRateDays.some(day => day.resolvable) && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="conversion-rate-date" className="font-mono text-[10px] text-on-surface-variant tracking-wider font-semibold uppercase">Tasa del</label>
+              <div className="relative">
+                <select
+                  id="conversion-rate-date"
+                  value={effectiveRateDay}
+                  onChange={event => setRateDay(event.target.value)}
+                  className="min-w-0 max-w-[12rem] touch-min appearance-none rounded-xl border border-white/[0.06] bg-white/[0.02] pl-3 pr-8 py-2 text-sm text-on-surface focus:border-primary/30 cursor-pointer"
+                >
+                  <option value="" className="bg-surface-bright">Hoy (en vivo)</option>
+                  {availableRateDays.map(day => (
+                    <option key={day.key} value={day.key} disabled={!day.resolvable} className="bg-surface-bright">{day.label}</option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
+              </div>
+            </div>
+          )}
 
           <div className="space-y-5">
             <div className="space-y-2">

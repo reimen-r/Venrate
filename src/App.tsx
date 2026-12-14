@@ -216,6 +216,11 @@ export default function App() {
     }
   }, [triggerToast]);
 
+  const handleClearHistory = useCallback(() => {
+    setRateHistory([]);
+    triggerToast('Historial local eliminado', 'success');
+  }, [triggerToast]);
+
   const handleRefresh = useCallback(() => {
     // A manual refresh should always hit the network, even if the
     // rate-limit window has not elapsed yet.
@@ -395,12 +400,12 @@ export default function App() {
           <Suspense fallback={<LoadingFallback />}>
             <motion.div key={activeTab} {...pageTransition}>
               {activeTab === 'dashboard' && (
-                <DashboardTab rates={displayedRates} onTriggerToast={triggerToast}
+                <DashboardTab rates={displayedRates} observations={rateHistory} onTriggerToast={triggerToast}
                   isEqualizedToBcv={isEqualizedToBcv} isInitialLoading={isInitialLoading} isCompactView={isCompactView}
                   widgetRateIds={widgetRateIds} lastFetched={lastFetched} />
               )}
               {activeTab === 'history' && (
-                <HistoryTab onTriggerToast={triggerToast} observations={rateHistory} />
+                <HistoryTab onTriggerToast={triggerToast} observations={rateHistory} onClearHistory={handleClearHistory} />
               )}
               {activeTab === 'alerts' && (
                 <AlertsTab alerts={alerts} onAddAlert={handleAddAlert} onDeleteAlert={handleDeleteAlert}

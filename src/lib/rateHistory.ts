@@ -1,5 +1,7 @@
 const HISTORY_KEY = 'venrate-rate-history-v1';
 export const DAY_MS = 24 * 60 * 60 * 1000;
+/** Rolling retention for on-device observations (daily history shows 15 days). */
+export const HISTORY_RETENTION_MS = 15 * DAY_MS;
 
 export interface RateObservation {
   id: 'bcvUsd' | 'bcvEur' | 'binanceP2p';
@@ -29,7 +31,7 @@ export function loadRateHistory(): RateObservation[] {
 export function recordRateHistory(current: RateObservation[], observations: RateObservation[], now: number): RateObservation[] {
   const unique = new Map<string, RateObservation>();
   for (const item of [...current, ...observations]) {
-    if (item.checkedAt >= now - 7 * DAY_MS && item.checkedAt <= now) {
+    if (item.checkedAt >= now - HISTORY_RETENTION_MS && item.checkedAt <= now) {
       unique.set(`${item.id}:${item.checkedAt}`, item);
     }
   }
