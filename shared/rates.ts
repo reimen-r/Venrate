@@ -192,15 +192,77 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
       }
     })();
 
-    // Secondary source: Binance P2P from usdt.com.ve
+    // Primary source: Binance P2P directly (public ads search API).
+    // The legacy f2c endpoint 403s from datacenter IPs, but the friendly
+    // adv/search endpoint the website itself uses answers with browser-like
+    // headers. Price = mean of the per-side medians (first 10 ads), which
+    // shrugs off outlier ads (e.g. a lone 1140 VES ask among 1087s).
     const usdtPromise = (async () => {
+      const fetchSideMedian = async (tradeType: 'BUY' | 'SELL'): Promise<number | null> => {
+        try {
+          const res = await fetch('https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: '*/*',
+              Origin: 'https://p2p.binance.com',
+              Referer: 'https://p2p.binance.com/en/trade/buy/USDT?fiat=VES',
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            },
+            body: JSON.stringify({
+              fiat: 'VES',
+              page: 1,
+              rows: 10,
+              transAmount: 0,
+              tradeType,
+              asset: 'USDT',
+              countries: [],
+              proMerchantAds: false,
+              shieldMerchantAds: false,
+              filterType: 'all',
+              periods: [],
+              additionalKycVerifyFilter: 0,
+              publisherType: null,
+              payTypes: [],
+              classifies: ['mass', 'profession', 'fiat_trade'],
+            }),
+            signal: AbortSignal.timeout(6000),
+            redirect: 'error',
+          });
+          if (!res.ok) return null;
+          const json = await res.json();
+          const prices = (json?.data ?? [])
+            .map((ad: { adv?: { price?: string } }) => parseFloat(ad?.adv?.price ?? ''))
+            .filter((price: number) => isPlausible(price));
+          if (!prices.length) return null;
+          const sorted = [...prices].sort((a, b) => a - b);
+          const mid = Math.floor(sorted.length / 2);
+          return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+        } catch (err: any) {
+          console.error(`Binance P2P ${tradeType} fetch failed:`, err.message || err);
+          return null;
+        }
+      };
+
+      const [buyMedian, sellMedian] = await Promise.all([fetchSideMedian('BUY'), fetchSideMedian('SELL')]);
+      const sides = [buyMedian, sellMedian].filter((value): value is number => value !== null);
+      if (sides.length) {
+        const price = parseFloat((sides.reduce((sum, value) => sum + value, 0) / sides.length).toFixed(2));
+        console.log('Binance P2P direct rate:', price);
+        return { price, source: 'Binance P2P' };
+      }
+
+      // Fallback only: scrape usdt.com.ve when Binance rejects us (geo/WAF).
+      // Shorter timeout here: Binance may already have burned ~6s, and the
+      // cold-start client aborts at 10s.
       try {
         const usdtHtml = await fetch('https://www.usdt.com.ve', {
           headers: {
             'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           },
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.timeout(3500),
           redirect: 'error',
         })
           .then((r) => r.text())
@@ -214,8 +276,8 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
               // Round to 2 decimals like every other rate — the raw field can
               // carry 4 decimals (e.g. 1008.9995) and it leaked into the UI.
               const rounded = parseFloat(raw.toFixed(2));
-              console.log('Successfully scraped Binance P2P rate:', rounded);
-              return rounded;
+              console.log('Successfully scraped Binance P2P rate (fallback):', rounded);
+              return { price: rounded, source: 'USDT.com.ve' };
             }
           }
         }
@@ -279,7 +341,11 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
     if (isPlausible(erApiEur)) bcvEur = erApiEur;
     console.log('er-api USD/VES:', bcvUsd, '| EUR/VES:', bcvEur);
 
-    if (isPlausible(scrapedUsdt)) binance = scrapedUsdt;
+    let binanceSource: string | undefined;
+    if (scrapedUsdt && isPlausible(scrapedUsdt.price)) {
+      binance = scrapedUsdt.price;
+      binanceSource = scrapedUsdt.source;
+    }
 
     if (monitor) {
       // Monitor is a secondary source: only fill values not already provided by er-api
@@ -321,7 +387,7 @@ export async function fetchRates(prev?: PrevRates): Promise<RatesResponse> {
         binance: {
           price: binance,
           change: estimatedBinance ? 0 : changeVs(prevMain?.binance?.estimated ? undefined : prevMain?.binance, binance),
-          source: estimatedBinance ? undefined : "USDT.com.ve",
+          source: estimatedBinance ? undefined : (binanceSource ?? "Binance P2P"),
           estimated: estimatedBinance,
         },
       },

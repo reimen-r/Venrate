@@ -106,12 +106,62 @@ async function fetchRates(prev) {
       }
     })();
     const usdtPromise = (async () => {
+      const fetchSideMedian = async (tradeType) => {
+        try {
+          const res = await fetch("https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "*/*",
+              Origin: "https://p2p.binance.com",
+              Referer: "https://p2p.binance.com/en/trade/buy/USDT?fiat=VES",
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            },
+            body: JSON.stringify({
+              fiat: "VES",
+              page: 1,
+              rows: 10,
+              transAmount: 0,
+              tradeType,
+              asset: "USDT",
+              countries: [],
+              proMerchantAds: false,
+              shieldMerchantAds: false,
+              filterType: "all",
+              periods: [],
+              additionalKycVerifyFilter: 0,
+              publisherType: null,
+              payTypes: [],
+              classifies: ["mass", "profession", "fiat_trade"]
+            }),
+            signal: AbortSignal.timeout(6e3),
+            redirect: "error"
+          });
+          if (!res.ok) return null;
+          const json = await res.json();
+          const prices = (json?.data ?? []).map((ad) => parseFloat(ad?.adv?.price ?? "")).filter((price) => isPlausible(price));
+          if (!prices.length) return null;
+          const sorted = [...prices].sort((a, b) => a - b);
+          const mid = Math.floor(sorted.length / 2);
+          return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+        } catch (err) {
+          console.error(`Binance P2P ${tradeType} fetch failed:`, err.message || err);
+          return null;
+        }
+      };
+      const [buyMedian, sellMedian] = await Promise.all([fetchSideMedian("BUY"), fetchSideMedian("SELL")]);
+      const sides = [buyMedian, sellMedian].filter((value) => value !== null);
+      if (sides.length) {
+        const price = parseFloat((sides.reduce((sum, value) => sum + value, 0) / sides.length).toFixed(2));
+        console.log("Binance P2P direct rate:", price);
+        return { price, source: "Binance P2P" };
+      }
       try {
         const usdtHtml = await fetch("https://www.usdt.com.ve", {
           headers: {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
           },
-          signal: AbortSignal.timeout(6e3),
+          signal: AbortSignal.timeout(3500),
           redirect: "error"
         }).then((r) => r.text()).catch(() => null);
         if (usdtHtml) {
@@ -120,8 +170,8 @@ async function fetchRates(prev) {
             const raw = parseFloat(usdtMatch[1]);
             if (isPlausible(raw)) {
               const rounded = parseFloat(raw.toFixed(2));
-              console.log("Successfully scraped Binance P2P rate:", rounded);
-              return rounded;
+              console.log("Successfully scraped Binance P2P rate (fallback):", rounded);
+              return { price: rounded, source: "USDT.com.ve" };
             }
           }
         }
@@ -172,7 +222,11 @@ async function fetchRates(prev) {
     if (isPlausible(erApiUsd)) bcvUsd = erApiUsd;
     if (isPlausible(erApiEur)) bcvEur = erApiEur;
     console.log("er-api USD/VES:", bcvUsd, "| EUR/VES:", bcvEur);
-    if (isPlausible(scrapedUsdt)) binance = scrapedUsdt;
+    let binanceSource;
+    if (scrapedUsdt && isPlausible(scrapedUsdt.price)) {
+      binance = scrapedUsdt.price;
+      binanceSource = scrapedUsdt.source;
+    }
     if (monitor) {
       if (!bcvUsd) bcvUsd = monitor.bcv;
       if (!bcvEur) bcvEur = monitor.euro;
@@ -204,7 +258,7 @@ async function fetchRates(prev) {
         binance: {
           price: binance,
           change: estimatedBinance ? 0 : changeVs(prevMain?.binance?.estimated ? void 0 : prevMain?.binance, binance),
-          source: estimatedBinance ? void 0 : "USDT.com.ve",
+          source: estimatedBinance ? void 0 : binanceSource ?? "Binance P2P",
           estimated: estimatedBinance
         }
       }
