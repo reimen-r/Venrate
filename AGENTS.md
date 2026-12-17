@@ -24,7 +24,7 @@ PWA tracking Venezuelan exchange rates (BCV USD/EUR + Binance P2P USDT). React 1
 | `npm run lint` | Type check: `tsc --noEmit` — **the only automated check** (no test runner) |
 | `npm run clean` | Removes `dist/` + `server.js` only — **never delete `api/rates.js`** |
 
-Verify with `npm run lint && npm run build`, then a browser check. **No test framework exists** — UI changes are verified by driving a real browser (Playwright/Chromium) and asserting `document.documentElement.scrollWidth === window.innerWidth` at 321/375 px and on both sides of the 1024 px desktop breakpoint. Don't add a test runner without being asked. Don't commit unless explicitly asked (`git status`/`git diff`/`git log --oneline -10` first, stage intentionally).
+Verify with `npm run lint && npm run build`, then a browser check. **No test framework exists** — UI changes are verified by driving a real browser (Playwright/Chromium) and asserting `document.documentElement.scrollWidth === window.innerWidth` at 321/375 px, on both sides of the 1024 px desktop breakpoint, and at 200 % text zoom (rem-based widths like `max-w-[12rem]` overflow there unless capped with `min(…,100%)`). Don't add a test runner without being asked. Don't commit unless explicitly asked (`git status`/`git diff`/`git log --oneline -10` first, stage intentionally).
 
 ## Architecture & deploy
 
@@ -73,6 +73,7 @@ Verify with `npm run lint && npm run build`, then a browser check. **No test fra
 - Motion: `layoutId` morphing (`nav-pill`, `desktop-nav-pill`, `time-pill`), spring entrances (`containerVariants`/`itemVariants`, stagger 0.04 s), toast progress bar over `TOAST_DURATION`; `Background` pauses orb/grain via `.aurora-paused` when the tab is hidden.
 - **Safe areas**: `.pt-safe`/`.pb-safe` wrap `env(safe-area-inset-*)` (TopAppBar, BottomNavBar, `main` top offset, root bottom, toast, offline banner all use `calc(... + env(...))`) — any new fixed/overlay element needs the same. Keep `viewport-fit=cover`. Touch: `.touch-min` (44×44) under 640 px; buttons get `touch-action: manipulation`.
 - **Navigation is state, not routes** (`tab` in `App.tsx`; sections are `React.lazy`): at `≥1024 px` (`lg`) one section shows at a time with tabs inside `TopAppBar` (`aria-label="Secciones"`, `layoutId="desktop-nav-pill"`, alert badge) and `BottomNavBar` is hidden (`lg:hidden`); below `lg` the `BottomNavBar` (`aria-label="Navegación principal"`) drives it. Switching sections scrolls to top. Keep one section at a time on desktop (not a multi-column dashboard) and don't add URL routes.
+- **Mobile is the compact base; `sm:`/`lg:` restore up**: card interiors use `p-3 sm:p-6`, card h3 `text-base sm:text-lg`, converter inputs `text-lg sm:text-xl`, hero rate `text-[clamp(1.75rem,9vw,4rem)] lg:text-[3.5rem]`, grid gaps `gap-4 sm:gap-6`. When adjusting density, shrink the base class and restore at `sm:`/`lg:` (not the reverse) so phones stay compact.
 - Responsive quirks: `ShareableConversionCard` is `w-full max-w-sm` (fixed px widths overflow 320–375 px); dashboard calculator/analysis pair is `grid-cols-1 sm:grid-cols-2 lg:grid-cols-5` with `lg:col-span-3`/`2` children kept in sync (hero stays single-column until `lg`); dev server binds `0.0.0.0`, so `PORT=3001 npm run dev` is phone-testable on the LAN.
 
 ## State persistence (localStorage)
