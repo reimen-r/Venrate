@@ -355,6 +355,11 @@ export default function App() {
     triggerToast('Alertas iniciales restauradas', 'success');
   }, [triggerToast]);
 
+  const handleChangeTab = useCallback((tab: TabType) => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const handleShareApp = useCallback(() => {
     if (navigator.share) {
       navigator.share({ title: 'Venrate - Monitor de Divisas', text: 'Sigue el tipo de cambio oficial del BCV y Binance P2P en tiempo real. Calculadora, alertas y spread cambiario.', url: window.location.href })
@@ -375,11 +380,44 @@ export default function App() {
     });
   }, [rates, isEqualizedToBcv, isOffline, hasSavedRates]);
 
+  const renderTab = (tab: TabType) => {
+    if (tab === 'dashboard') {
+      return (
+        <DashboardTab rates={displayedRates} observations={rateHistory} onTriggerToast={triggerToast}
+          isEqualizedToBcv={isEqualizedToBcv} isInitialLoading={isInitialLoading} isCompactView={isCompactView}
+          widgetRateIds={widgetRateIds} lastFetched={lastFetched} />
+      );
+    }
+    if (tab === 'history') {
+      return <HistoryTab onTriggerToast={triggerToast} observations={rateHistory} onClearHistory={handleClearHistory} />;
+    }
+    if (tab === 'alerts') {
+      return <AlertsTab alerts={alerts} onAddAlert={handleAddAlert} onDeleteAlert={handleDeleteAlert} rates={rates} />;
+    }
+    return (
+      <SettingsTab isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode}
+        isCompactView={isCompactView} onToggleCompactView={handleToggleCompactView}
+        isEqualizedToBcv={isEqualizedToBcv} onToggleEqualizedToBcv={handleToggleEqualizedToBcv}
+        rates={displayedRates} onTriggerToast={triggerToast} onResetApp={handleResetApp}
+        widgetRateIds={widgetRateIds} onToggleWidgetRate={handleToggleWidgetRate} />
+    );
+  };
+
   return (
-    <div className="min-h-screen bg-background text-on-surface transition-colors pb-[calc(7rem+env(safe-area-inset-bottom,0px))] relative">
+    <div className="min-h-screen bg-background text-on-surface transition-colors pb-[calc(7rem+env(safe-area-inset-bottom,0px))] lg:pb-[calc(3rem+env(safe-area-inset-bottom,0px))] relative">
       <Background />
 
-      <TopAppBar onShare={handleShareApp} isFetching={isFetching} onRefresh={handleRefresh} lastFetched={lastFetched} isEstimated={isEstimated} isSaved={isOffline || hasSavedRates} />
+      <TopAppBar
+        onShare={handleShareApp}
+        isFetching={isFetching}
+        onRefresh={handleRefresh}
+        lastFetched={lastFetched}
+        isEstimated={isEstimated}
+        isSaved={isOffline || hasSavedRates}
+        activeTab={activeTab}
+        onChangeTab={handleChangeTab}
+        alertsCount={alerts.length}
+      />
 
       <AnimatePresence>
         {isOffline && (
@@ -387,7 +425,7 @@ export default function App() {
             initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
             className="fixed top-[calc(4rem+env(safe-area-inset-top,0px))] left-0 right-0 z-40"
           >
-            <div className="mx-auto max-w-7xl px-5 py-2 flex items-center justify-center gap-2 bg-warning/10 border-b border-warning/20 backdrop-blur-xl">
+            <div className="mx-auto max-w-6xl px-5 py-2 flex items-center justify-center gap-2 bg-warning/10 border-b border-warning/20 backdrop-blur-xl">
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" style={{ boxShadow: '0 0 10px rgba(251,191,36,0.5)' }} />
               <span className="font-sans text-[11px] font-semibold text-warning/90">Sin conexión — datos pueden estar desactualizados</span>
             </div>
@@ -395,35 +433,17 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <main className="pt-[calc(6rem+env(safe-area-inset-top,0px))] px-4 sm:px-5 w-full max-w-7xl mx-auto min-h-[calc(100vh-16rem)]">
+      <main className="pt-[calc(6rem+env(safe-area-inset-top,0px))] px-4 sm:px-5 w-full max-w-6xl mx-auto min-h-[calc(100vh-16rem)]">
         <AnimatePresence mode="popLayout">
           <Suspense fallback={<LoadingFallback />}>
             <motion.div key={activeTab} {...pageTransition}>
-              {activeTab === 'dashboard' && (
-                <DashboardTab rates={displayedRates} observations={rateHistory} onTriggerToast={triggerToast}
-                  isEqualizedToBcv={isEqualizedToBcv} isInitialLoading={isInitialLoading} isCompactView={isCompactView}
-                  widgetRateIds={widgetRateIds} lastFetched={lastFetched} />
-              )}
-              {activeTab === 'history' && (
-                <HistoryTab onTriggerToast={triggerToast} observations={rateHistory} onClearHistory={handleClearHistory} />
-              )}
-              {activeTab === 'alerts' && (
-                <AlertsTab alerts={alerts} onAddAlert={handleAddAlert} onDeleteAlert={handleDeleteAlert}
-                  rates={rates} />
-              )}
-              {activeTab === 'settings' && (
-                <SettingsTab isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode}
-                  isCompactView={isCompactView} onToggleCompactView={handleToggleCompactView}
-                  isEqualizedToBcv={isEqualizedToBcv} onToggleEqualizedToBcv={handleToggleEqualizedToBcv}
-                  rates={displayedRates} onTriggerToast={triggerToast} onResetApp={handleResetApp}
-                  widgetRateIds={widgetRateIds} onToggleWidgetRate={handleToggleWidgetRate} />
-              )}
+              {renderTab(activeTab)}
             </motion.div>
           </Suspense>
         </AnimatePresence>
       </main>
 
-      <BottomNavBar activeTab={activeTab} onChangeTab={setActiveTab} alertsCount={alerts.length} />
+      <BottomNavBar activeTab={activeTab} onChangeTab={handleChangeTab} alertsCount={alerts.length} />
 
       <AnimatePresence>
         {toast.visible && (
@@ -434,7 +454,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1, transition: { type: 'spring', stiffness: 400, damping: 25, mass: 0.6 } }}
             exit={{ opacity: 0, y: 20, scale: 0.92, transition: { duration: 0.2 } }}
             onClick={() => setToast(prev => ({ ...prev, visible: false }))}
-            className={`fixed bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-4 rounded-2xl border cursor-pointer select-none max-w-md w-[calc(100%-2rem)] backdrop-blur-xl relative overflow-hidden ${
+            className={`fixed bottom-[calc(7rem+env(safe-area-inset-bottom,0px))] lg:bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-5 py-4 rounded-2xl border cursor-pointer select-none max-w-md w-[calc(100%-2rem)] backdrop-blur-xl overflow-hidden ${
               toast.type === 'success' ? 'glass-strong border-success/25 text-success shadow-[0_0_24px_rgba(52,211,153,0.1)]' :
               toast.type === 'error' ? 'glass-strong border-tertiary/25 text-tertiary shadow-[0_0_24px_rgba(236,72,153,0.1)]' :
               toast.type === 'alert_triggered' ? 'glass-strong border-tertiary/30 text-tertiary shadow-[0_0_32px_rgba(236,72,153,0.2)]' :

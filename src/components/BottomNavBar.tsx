@@ -19,7 +19,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = React.memo(({ activeTab
   ];
 
   return (
-    <nav aria-label="Navegación principal" className="bottom-tab-bar glass-strong fixed inset-x-0 bottom-0 z-50 pb-safe pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]">
+    <nav aria-label="Navegación principal" className="lg:hidden bottom-tab-bar glass-strong fixed inset-x-0 bottom-0 z-50 pb-safe pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]">
       <div className="mx-auto grid w-full max-w-md grid-cols-4 p-1.5">
         {navItems.map((item) => {
           const IconComponent = item.icon;

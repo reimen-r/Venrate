@@ -340,7 +340,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
     <motion.div id="dashboard-tab" className={isCompactView ? "space-y-4" : "space-y-6"} variants={containerVariants} initial="hidden" animate="visible">
       <motion.header className="flex flex-col md:flex-row md:items-end justify-between gap-5" variants={itemVariants}>
         <div className="space-y-1.5">
-          <h2 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-on-surface">
+          <h2 className="font-display text-3xl font-bold tracking-tight text-on-surface">
             Tasas de Cambio
           </h2>
         </div>
@@ -360,12 +360,12 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
 
       <motion.div variants={itemVariants}>
         <div
-          className={`bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 md:p-8 relative transition-colors ${
+          className={`bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 lg:p-6 relative transition-colors ${
             heroFlash === 'up' ? 'animate-ticker-flash-green' : heroFlash === 'down' ? 'animate-ticker-flash-red' : ''
           }`}
         >
-          <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">
-            <div className="min-w-0 space-y-3 lg:col-span-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-5 lg:gap-8">
+            <div className="min-w-0 space-y-3 lg:col-span-3">
               <div>
                 <p className="font-display text-base font-semibold">{heroRate.name}</p>
               </div>
@@ -373,7 +373,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               <div className="space-y-2">
                 <AnimatedNumber
                   value={heroRate.rate}
-                  className="font-display text-[clamp(2rem,10vw,4.5rem)] font-bold tracking-tight text-on-surface"
+                  className="font-display text-[clamp(2rem,10vw,4.5rem)] lg:text-[3.5rem] lg:leading-none font-bold tracking-tight text-on-surface"
                 />
                 <p className="font-mono text-sm text-on-surface-variant [overflow-wrap:anywhere]">
                   VES / {heroRate.code}
@@ -404,7 +404,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </div>
             </div>
 
-            <div className="min-w-0 flex flex-col divide-y divide-outline-variant/40 justify-center">
+            <div className="min-w-0 flex flex-col divide-y divide-outline-variant/40 justify-center lg:col-span-2">
               {visibleRates.slice(1).map(r => {
                 const isUp = r.change >= 0;
                 return (
@@ -436,7 +436,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
       </motion.div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 md:p-8 space-y-4">
+        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 lg:p-6 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-4 lg:gap-y-4">
           <div className="flex items-center justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <motion.div
@@ -452,7 +452,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
           </div>
 
           {availableRateDays.some(day => day.resolvable) && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
               <label htmlFor="conversion-rate-date" className="font-mono text-[10px] text-on-surface-variant tracking-wider font-semibold uppercase">Tasa del</label>
               <div className="relative">
                 <select
@@ -471,8 +471,8 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
             </div>
           )}
 
-          <div className="space-y-5">
-            <div className="space-y-2">
+          <div className="space-y-5 lg:col-span-2 lg:grid lg:grid-cols-2 lg:gap-x-10 lg:gap-y-3.5 lg:space-y-0">
+            <div className="space-y-2 lg:col-start-1 lg:row-start-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="conversion-from" className="font-mono text-[10px] text-on-surface-variant tracking-wider font-semibold uppercase">De</label>
                 <CurrencySelect
@@ -517,21 +517,21 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </div>
             </div>
 
-            <div className="flex justify-center">
+            <div className="flex justify-center lg:col-start-1 lg:col-span-2 lg:row-start-1 lg:z-10 lg:self-end lg:mb-2 lg:justify-self-center">
               <motion.button
                 onClick={handleSwapCurrencies}
                 animate={{ rotate: swapped ? 180 : 0 }}
                 transition={{ type: 'spring', stiffness: 260, damping: 18 }}
                 whileHover={{ scale: 1.1, backgroundColor: 'rgba(34,211,238,0.1)' }}
                 whileTap={{ scale: 0.9 }}
-                className="glass p-3.5 rounded-full border border-white/[0.06] cursor-pointer text-primary shadow-lg"
+                className="glass p-3.5 lg:p-2 rounded-full border border-white/[0.06] cursor-pointer text-primary shadow-lg"
                 aria-label="Invertir dirección"
               >
-                <ArrowUpDown className="w-5 h-5" />
+                <ArrowUpDown className="w-5 h-5 lg:w-4 lg:h-4" />
               </motion.button>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2 lg:col-start-2 lg:row-start-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="conversion-to" className="font-sans text-sm text-on-surface-variant font-semibold">Resultado</label>
                 <CurrencySelect
@@ -573,15 +573,15 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                       }
                     }
                   }}
-                  className="min-w-0 w-full bg-primary/10 border border-primary/30 rounded-2xl px-3 py-3 font-mono text-2xl font-semibold text-on-surface focus:border-primary transition-colors placeholder:text-on-surface-variant"
+                  className="min-w-0 w-full bg-primary/10 border border-primary/30 rounded-2xl px-3 py-3 font-mono text-xl sm:text-2xl lg:text-xl font-semibold text-on-surface focus:border-primary transition-colors placeholder:text-on-surface-variant"
                   placeholder={toObj.code === 'VES' ? '0,00' : '0.00'}
                 />
               </div>
             </div>
 
-            <p id="conversion-context" className="text-xs text-on-surface-variant [overflow-wrap:anywhere]">{conversionContext}</p>
+            <p id="conversion-context" className="text-xs text-on-surface-variant [overflow-wrap:anywhere] lg:col-start-1 lg:row-start-2 lg:self-center">{conversionContext}</p>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 lg:col-span-2 lg:col-start-1 lg:row-start-3">
               <button
                 type="button"
                 disabled={!Number.isFinite(convertedAmount) || convertedAmount === 0}
@@ -610,7 +610,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </button>
             </div>
 
-            <details className="rounded-xl border border-outline-variant/50 px-3 py-2">
+            <details className="rounded-xl border border-outline-variant/50 px-3 py-2 lg:col-span-2 lg:row-start-4">
               <summary className="cursor-pointer text-sm font-semibold text-on-surface-variant">Montos rápidos y limpieza</summary>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {fromObj.code === 'VES'
@@ -636,7 +636,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               </div>
             </details>
 
-            <div className="p-3 bg-white/[0.02] rounded-xl border border-white/[0.04] flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-mono text-slate-500">
+            <div className="p-3 lg:px-3 lg:py-2 bg-white/[0.02] rounded-xl border border-white/[0.04] flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-mono text-slate-500 lg:col-start-2 lg:row-start-2 lg:self-center lg:justify-self-end">
               <span>1 {fromObj.code}</span>
               <span>≈</span>
               <span className="font-bold text-primary/90">{(fromRate / toRate).toFixed(4)}</span>
@@ -645,7 +645,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
           </div>
         </motion.section>
 
-        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 md:p-8 flex flex-col justify-between space-y-4 sm:space-y-6">
+        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 lg:p-6 flex flex-col justify-between space-y-4 sm:space-y-6">
           <div className="flex items-center justify-between border-b border-white/[0.04] pb-4">
             <h3 className="font-display text-lg font-bold">Brecha</h3>
             <div aria-hidden="true"

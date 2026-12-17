@@ -277,7 +277,7 @@ export const RateChart: React.FC<RateChartProps> = ({ data, currency, focusedInd
 
   return (
     <div className="min-w-0 space-y-2">
-      <div ref={wrapperRef} className="h-48 w-full select-none sm:h-64 md:h-80">
+      <div ref={wrapperRef} className="h-48 w-full select-none sm:h-64 md:h-72 lg:h-56">
         {width > 0 && height > 0 && (
           <svg
             width={width}

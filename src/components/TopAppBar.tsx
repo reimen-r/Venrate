@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Share2, RefreshCw } from 'lucide-react';
+import { Share2, RefreshCw, LayoutDashboard, TrendingUp, Bell, Settings as SettingsIcon } from 'lucide-react';
 import { motion } from 'motion/react';
+import type { TabType } from './BottomNavBar';
 
 interface TopAppBarProps {
   onShare: () => void;
@@ -10,14 +11,27 @@ interface TopAppBarProps {
   /** True when the API could not reach any upstream and answered with estimates. */
   isEstimated?: boolean;
   isSaved: boolean;
+  activeTab: TabType;
+  onChangeTab: (tab: TabType) => void;
+  alertsCount?: number;
 }
+
+const DESKTOP_NAV_ITEMS: Array<{ id: TabType; label: string; icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }> }> = [
+  { id: 'dashboard', label: 'Inicio', icon: LayoutDashboard },
+  { id: 'history', label: 'Historial', icon: TrendingUp },
+  { id: 'alerts', label: 'Alertas', icon: Bell },
+  { id: 'settings', label: 'Ajustes', icon: SettingsIcon },
+];
 
 // Hoisted: `toLocaleTimeString` builds a new Intl.DateTimeFormat on every call,
 // and this ran on every render of the app bar.
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const timeFormatShort = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 
-export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetching, onRefresh, lastFetched, isEstimated = false, isSaved }) => {
+export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({
+  onShare, isFetching, onRefresh, lastFetched, isEstimated = false, isSaved,
+  activeTab, onChangeTab, alertsCount = 0,
+}) => {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -51,7 +65,7 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
           : 'bg-transparent border-transparent'
       } pt-safe`}
     >
-      <div className="flex justify-between items-center px-3 sm:px-5 min-h-16 w-full max-w-7xl mx-auto">
+      <div className="flex justify-between items-center gap-4 px-3 sm:px-5 min-h-16 w-full max-w-6xl mx-auto">
         <div className="flex min-w-0 items-center gap-2">
           <motion.div
             whileHover={{ scale: 1.05 }}
@@ -88,15 +102,48 @@ export const TopAppBar: React.FC<TopAppBarProps> = React.memo(({ onShare, isFetc
           </div>
         </div>
 
+        <nav aria-label="Secciones" className="hidden lg:flex items-center gap-1 glass rounded-2xl p-1">
+          {DESKTOP_NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            const badge = item.id === 'alerts' && alertsCount > 0 ? alertsCount : undefined;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onChangeTab(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  isActive ? 'text-primary' : 'text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="desktop-nav-pill"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-br from-primary/15 to-secondary/10 border border-primary/20"
+                    style={{ boxShadow: '0 0 18px rgba(34,211,238,0.1)' }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.8 }}
+                  />
+                )}
+                <Icon aria-hidden={true} className={`relative z-10 w-4 h-4 ${isActive ? 'text-primary' : 'text-on-surface-variant'}`} />
+                <span className="relative z-10 font-sans">{item.label}</span>
+                {badge !== undefined && (
+                  <span className="relative z-10 bg-tertiary text-on-tertiary font-mono text-[10px] font-bold min-w-[18px] h-[18px] rounded-full inline-flex items-center justify-center px-1">
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
         <div className="flex items-center gap-1.5">
           <motion.button
             id="btn-refresh-rates"
             onClick={onRefresh}
             disabled={isFetching}
             whileTap={{ scale: 0.9 }}
-            className={`touch-min p-2.5 rounded-xl transition-colors cursor-pointer text-slate-400 hover:text-on-surface hover:bg-white/[0.06] disabled:opacity-50 ${
-              isFetching ? '' : ''
-            }`}
+            className="touch-min p-2.5 rounded-xl transition-colors cursor-pointer text-slate-400 hover:text-on-surface hover:bg-white/[0.06] disabled:opacity-50"
             aria-label="Actualizar tasas de cambio"
           >
             <motion.div

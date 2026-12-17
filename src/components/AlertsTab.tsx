@@ -85,8 +85,7 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
       </motion.header>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="min-w-0 lg:col-span-7 space-y-6">
-          <motion.div variants={itemVariants} className="glass-card rounded-3xl p-3 sm:p-6 md:p-8">
+        <motion.div variants={itemVariants} className="min-w-0 lg:col-span-7 glass-card rounded-3xl p-3 sm:p-6 lg:p-6">
             <div className="flex flex-wrap items-center gap-2 mb-6">
               <motion.div whileHover={{ scale: 1.05, rotate: 5 }}
                 className="w-12 h-12 rounded-full bg-secondary/10 flex items-center justify-center border border-secondary/20">
@@ -177,9 +176,10 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
                 <Plus aria-hidden="true" className="h-5 w-5 shrink-0" /> Crear alerta
               </motion.button>
             </form>
-          </motion.div>
+        </motion.div>
 
-          <motion.div variants={itemVariants} className="glass-card rounded-3xl p-3 sm:p-6 md:p-8">
+        <div className="min-w-0 lg:col-span-5 space-y-6">
+          <motion.div variants={itemVariants} className="glass-card rounded-3xl p-3 sm:p-6 lg:p-6">
             <h3 className="font-display text-lg font-bold text-on-surface mb-5">Alertas activas ({alerts.length})</h3>
             <div className="space-y-3">
               {alerts.length === 0 ? (
@@ -230,28 +230,28 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
               )}
             </div>
           </motion.div>
-        </div>
 
-        <motion.aside variants={itemVariants} className="min-w-0 lg:col-span-5 rounded-3xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-6 md:p-8 space-y-3">
-          <h3 className="font-display text-lg font-bold text-on-surface">Notificaciones del dispositivo</h3>
-          <p role="status" className="text-sm text-on-surface-variant">
-            {permission === 'granted' && 'Permiso concedido. Venrate puede mostrar avisos del sistema mientras la app comprueba tus alertas.'}
-            {permission === 'denied' && 'Permiso bloqueado. Puedes habilitarlo desde los permisos del sitio en el navegador.'}
-            {permission === 'unsupported' && 'Este navegador no admite notificaciones del sistema.'}
-            {permission === 'default' && 'Activa el permiso para recibir avisos del sistema.'}
-          </p>
-          {permission !== 'granted' && <p className="text-sm text-on-surface-variant">Tus alertas también muestran un aviso dentro de Venrate.</p>}
-          {permission === 'default' && (
-            <button
-              type="button"
-              onClick={enableNotifications}
-              disabled={requestingPermission}
-              className="touch-min rounded-xl border border-primary/40 px-3 py-2 text-sm font-semibold text-primary active:bg-primary/10 disabled:opacity-60"
-            >
-              {requestingPermission ? 'Esperando permiso…' : 'Activar notificaciones'}
-            </button>
-          )}
-        </motion.aside>
+          <motion.aside variants={itemVariants} className="min-w-0 rounded-3xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-6 lg:p-6 space-y-3">
+            <h3 className="font-display text-lg font-bold text-on-surface">Notificaciones del dispositivo</h3>
+            <p role="status" className="text-sm text-on-surface-variant">
+              {permission === 'granted' && 'Permiso concedido. Venrate puede mostrar avisos del sistema mientras la app comprueba tus alertas.'}
+              {permission === 'denied' && 'Permiso bloqueado. Puedes habilitarlo desde los permisos del sitio en el navegador.'}
+              {permission === 'unsupported' && 'Este navegador no admite notificaciones del sistema.'}
+              {permission === 'default' && 'Activa el permiso para recibir avisos del sistema.'}
+            </p>
+            {permission !== 'granted' && <p className="text-sm text-on-surface-variant">Tus alertas también muestran un aviso dentro de Venrate.</p>}
+            {permission === 'default' && (
+              <button
+                type="button"
+                onClick={enableNotifications}
+                disabled={requestingPermission}
+                className="touch-min rounded-xl border border-primary/40 px-3 py-2 text-sm font-semibold text-primary active:bg-primary/10 disabled:opacity-60"
+              >
+                {requestingPermission ? 'Esperando permiso…' : 'Activar notificaciones'}
+              </button>
+            )}
+          </motion.aside>
+        </div>
       </div>
     </motion.div>
   );

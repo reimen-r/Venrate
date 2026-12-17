@@ -207,7 +207,7 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, observa
         <p className="text-sm text-on-surface-variant">Consultas registradas en este dispositivo mientras Venrate está abierto. Horas de Caracas.</p>
       </motion.header>
 
-      <motion.section variants={itemVariants} className="glass-card rounded-3xl p-3 sm:p-6 md:p-8 space-y-4">
+      <motion.section variants={itemVariants} className="glass-card rounded-3xl p-3 sm:p-6 lg:p-6 space-y-4">
         <div role="group" aria-label="Divisa del historial" className="flex flex-wrap gap-2">
           {currencyCards.map(card => (
             <button
