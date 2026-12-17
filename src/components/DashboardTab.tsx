@@ -337,17 +337,17 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
   }
 
   return (
-    <motion.div id="dashboard-tab" className={isCompactView ? "space-y-4" : "space-y-6"} variants={containerVariants} initial="hidden" animate="visible">
+    <motion.div id="dashboard-tab" className={isCompactView ? "space-y-4" : "space-y-5 sm:space-y-6"} variants={containerVariants} initial="hidden" animate="visible">
       <motion.header className="flex flex-col md:flex-row md:items-end justify-between gap-5" variants={itemVariants}>
         <div className="space-y-1.5">
-          <h2 className="font-display text-3xl font-bold tracking-tight text-on-surface">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-on-surface">
             Tasas de Cambio
           </h2>
         </div>
       </motion.header>
 
       {isEqualizedToBcv && (
-        <motion.div variants={itemVariants} className="glass-card rounded-2xl p-5 flex gap-4 text-primary/90">
+        <motion.div variants={itemVariants} className="glass-card rounded-2xl p-4 sm:p-5 flex gap-4 text-primary/90">
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <h4 className="font-sans text-sm font-bold text-on-surface">Modo Tasa Única BCV Activo</h4>
@@ -373,7 +373,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               <div className="space-y-2">
                 <AnimatedNumber
                   value={heroRate.rate}
-                  className="font-display text-[clamp(2rem,10vw,4.5rem)] lg:text-[3.5rem] lg:leading-none font-bold tracking-tight text-on-surface"
+                  className="font-display text-[clamp(1.75rem,9vw,4rem)] lg:text-[3.5rem] lg:leading-none font-bold tracking-tight text-on-surface"
                 />
                 <p className="font-mono text-sm text-on-surface-variant [overflow-wrap:anywhere]">
                   VES / {heroRate.code}
@@ -408,7 +408,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
               {visibleRates.slice(1).map(r => {
                 const isUp = r.change >= 0;
                 return (
-                  <div key={r.id} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${isCompactView ? "py-1" : "py-2.5"}`}>
+                  <div key={r.id} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${isCompactView ? "py-1" : "py-2 sm:py-2.5"}`}>
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-bold ${
                         r.id === 'binanceP2p'
@@ -435,18 +435,18 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
         </div>
       </motion.div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 lg:p-6 space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-4 lg:gap-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-6">
+        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-3 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-4 lg:gap-y-4">
           <div className="flex items-center justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <motion.div
                 whileHover={{ scale: 1.05, rotate: 5 }}
-                className="w-11 h-11 rounded-xl bg-secondary/10 flex items-center justify-center border border-secondary/20"
+                className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-secondary/10 flex items-center justify-center border border-secondary/20"
               >
-                <Calculator className="text-secondary w-5 h-5" />
+                <Calculator className="text-secondary w-4 h-4 sm:w-5 sm:h-5" />
               </motion.div>
               <div>
-                <h3 className="font-display text-lg font-bold text-on-surface [overflow-wrap:anywhere]">Conversor Cambiario</h3>
+                <h3 className="font-display text-base sm:text-lg font-bold text-on-surface [overflow-wrap:anywhere]">Conversor Cambiario</h3>
               </div>
             </div>
           </div>
@@ -454,12 +454,12 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
           {availableRateDays.some(day => day.resolvable) && (
             <div className="flex flex-wrap items-center justify-between gap-2 lg:justify-end">
               <label htmlFor="conversion-rate-date" className="font-mono text-[10px] text-on-surface-variant tracking-wider font-semibold uppercase">Tasa del</label>
-              <div className="relative">
+              <div className="relative min-w-0 max-w-full">
                 <select
                   id="conversion-rate-date"
                   value={effectiveRateDay}
                   onChange={event => setRateDay(event.target.value)}
-                  className="min-w-0 max-w-[12rem] touch-min appearance-none rounded-xl border border-white/[0.06] bg-white/[0.02] pl-3 pr-8 py-2 text-sm text-on-surface focus:border-primary/30 cursor-pointer"
+                  className="min-w-0 max-w-[min(12rem,100%)] touch-min appearance-none rounded-xl border border-white/[0.06] bg-white/[0.02] pl-3 pr-8 py-2 text-sm text-on-surface focus:border-primary/30 cursor-pointer"
                 >
                   <option value="" className="bg-surface-bright">Hoy (en vivo)</option>
                   {availableRateDays.map(day => (
@@ -471,7 +471,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
             </div>
           )}
 
-          <div className="space-y-5 lg:col-span-2 lg:grid lg:grid-cols-2 lg:gap-x-10 lg:gap-y-3.5 lg:space-y-0">
+          <div className="space-y-4 sm:space-y-5 lg:col-span-2 lg:grid lg:grid-cols-2 lg:gap-x-10 lg:gap-y-3.5 lg:space-y-0">
             <div className="space-y-2 lg:col-start-1 lg:row-start-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="conversion-from" className="font-mono text-[10px] text-on-surface-variant tracking-wider font-semibold uppercase">De</label>
@@ -511,7 +511,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                       setCalcAmount(isNaN(n) ? 0 : n);
                     }
                   }}
-                  className="min-w-0 w-full bg-surface-container-lowest border border-outline-variant rounded-2xl px-3 py-3 font-mono text-xl text-on-surface focus:border-primary transition-colors placeholder:text-on-surface-variant"
+                  className="min-w-0 w-full bg-surface-container-lowest border border-outline-variant rounded-2xl px-3 py-2.5 sm:py-3 font-mono text-lg sm:text-xl text-on-surface focus:border-primary transition-colors placeholder:text-on-surface-variant"
                   placeholder={fromObj.code === 'VES' ? '0,00' : '0.00'}
                 />
               </div>
@@ -524,7 +524,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                 transition={{ type: 'spring', stiffness: 260, damping: 18 }}
                 whileHover={{ scale: 1.1, backgroundColor: 'rgba(34,211,238,0.1)' }}
                 whileTap={{ scale: 0.9 }}
-                className="glass p-3.5 lg:p-2 rounded-full border border-white/[0.06] cursor-pointer text-primary shadow-lg"
+                className="glass p-2.5 sm:p-3.5 lg:p-2 rounded-full border border-white/[0.06] cursor-pointer text-primary shadow-lg"
                 aria-label="Invertir dirección"
               >
                 <ArrowUpDown className="w-5 h-5 lg:w-4 lg:h-4" />
@@ -573,7 +573,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
                       }
                     }
                   }}
-                  className="min-w-0 w-full bg-primary/10 border border-primary/30 rounded-2xl px-3 py-3 font-mono text-xl sm:text-2xl lg:text-xl font-semibold text-on-surface focus:border-primary transition-colors placeholder:text-on-surface-variant"
+                  className="min-w-0 w-full bg-primary/10 border border-primary/30 rounded-2xl px-3 py-2.5 sm:py-3 font-mono text-lg sm:text-2xl lg:text-xl font-semibold text-on-surface focus:border-primary transition-colors placeholder:text-on-surface-variant"
                   placeholder={toObj.code === 'VES' ? '0,00' : '0.00'}
                 />
               </div>
@@ -645,9 +645,9 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
           </div>
         </motion.section>
 
-        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 lg:p-6 flex flex-col justify-between space-y-4 sm:space-y-6">
-          <div className="flex items-center justify-between border-b border-white/[0.04] pb-4">
-            <h3 className="font-display text-lg font-bold">Brecha</h3>
+        <motion.section variants={itemVariants} className="min-w-0 lg:col-span-2 bg-surface-container-low border border-outline-variant/40 rounded-3xl p-3 sm:p-6 lg:p-6 flex flex-col justify-between space-y-3 sm:space-y-6">
+          <div className="flex items-center justify-between border-b border-white/[0.04] pb-3 sm:pb-4">
+            <h3 className="font-display text-base sm:text-lg font-bold">Brecha</h3>
             <div aria-hidden="true"
               className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center border border-primary/20">
               <Activity className="w-4 h-4 text-primary" />
@@ -657,7 +657,7 @@ export const DashboardTab = React.memo<DashboardTabProps>(({
             <div className="space-y-5 flex-1 flex flex-col justify-between">
               <div className="space-y-4">
                 <div className="space-y-3">
-                  <p className="font-display text-lg font-bold text-on-surface">{spreadDescription}</p>
+                  <p className="font-display text-base sm:text-lg font-bold text-on-surface">{spreadDescription}</p>
                   <p className="text-sm text-on-surface-variant">{spreadFormat.format(Math.abs(activeGapDiff))} VES de diferencia por unidad</p>
 
                   <div className="space-y-1.5">

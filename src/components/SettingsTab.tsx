@@ -55,14 +55,14 @@ export const SettingsTab = React.memo<SettingsTabProps>(({
   ];
 
   return (
-    <motion.div id="settings-tab" className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
+    <motion.div id="settings-tab" className="space-y-5 sm:space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       <motion.header variants={itemVariants}>
-        <h2 className="font-display text-3xl font-bold tracking-tight text-on-surface">Ajustes</h2>
+        <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-on-surface">Ajustes</h2>
       </motion.header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         <motion.section variants={itemVariants} className="lg:col-span-7 space-y-3">
-          <h3 className="font-display text-lg font-bold">Apariencia y conversión</h3>
+          <h3 className="font-display text-base sm:text-lg font-bold">Apariencia y conversión</h3>
           <div className="divide-y divide-outline-variant/40 rounded-2xl border border-outline-variant/50 bg-surface-container-low">
             {settingsToggles.map(item => (
               <motion.button
@@ -91,7 +91,7 @@ export const SettingsTab = React.memo<SettingsTabProps>(({
         </motion.section>
 
         <motion.section variants={itemVariants} className="lg:col-span-5 space-y-3">
-          <h3 className="font-display text-lg font-bold">Tasas de Inicio</h3>
+          <h3 className="font-display text-base sm:text-lg font-bold">Tasas de Inicio</h3>
           <div className="space-y-3 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-5">
             <p id="widgets-help" className="text-sm text-on-surface-variant">Los cambios se guardan al instante. Mantén al menos una tasa visible.</p>
             <div role="group" aria-label="Tasas de Inicio" aria-describedby="widgets-help" className="space-y-1">
@@ -115,7 +115,7 @@ export const SettingsTab = React.memo<SettingsTabProps>(({
         </motion.section>
 
         <motion.section variants={itemVariants} className="lg:col-span-7 space-y-3 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-5">
-          <h3 className="font-display text-lg font-bold">Notificaciones del dispositivo</h3>
+          <h3 className="font-display text-base sm:text-lg font-bold">Notificaciones del dispositivo</h3>
           <p role="status" className="text-sm text-on-surface-variant">
             {notifPerm === 'granted' && 'Permiso concedido. Venrate puede mostrar avisos del sistema mientras la app está abierta.'}
             {notifPerm === 'denied' && 'Permiso bloqueado. Puedes cambiarlo en los permisos del sitio en el navegador.'}
@@ -131,7 +131,7 @@ export const SettingsTab = React.memo<SettingsTabProps>(({
         </motion.section>
 
         <motion.section variants={itemVariants} className="lg:col-span-5 space-y-3 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-5">
-          <h3 className="font-display text-lg font-bold">Alertas guardadas</h3>
+          <h3 className="font-display text-base sm:text-lg font-bold">Alertas guardadas</h3>
           <p className="text-sm text-on-surface-variant">Restaurar las alertas iniciales reemplaza tus alertas de precio actuales.</p>
           {confirmReset ? (
             <div className="flex flex-wrap gap-2">

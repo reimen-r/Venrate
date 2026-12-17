@@ -201,13 +201,13 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, observa
   ] as const;
 
   return (
-    <motion.div id="history-tab" className="space-y-10 sm:space-y-6" variants={containerVariants} initial="hidden" animate="visible">
+    <motion.div id="history-tab" className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       <motion.header className="space-y-2" variants={itemVariants}>
-        <h2 className="font-display text-3xl font-bold tracking-tight text-on-surface [overflow-wrap:anywhere]">Historial de tasas</h2>
+        <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-on-surface [overflow-wrap:anywhere]">Historial de tasas</h2>
         <p className="text-sm text-on-surface-variant">Consultas registradas en este dispositivo mientras Venrate está abierto. Horas de Caracas.</p>
       </motion.header>
 
-      <motion.section variants={itemVariants} className="glass-card rounded-3xl p-3 sm:p-6 lg:p-6 space-y-4">
+      <motion.section variants={itemVariants} className="glass-card rounded-3xl p-3 sm:p-6 lg:p-6 space-y-3 sm:space-y-4">
         <div role="group" aria-label="Divisa del historial" className="flex flex-wrap gap-2">
           {currencyCards.map(card => (
             <button
@@ -236,7 +236,7 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, observa
             <h3 className="text-sm text-on-surface-variant">{activeHistoryCurrency} · Última observación</h3>
             {latest && (
               <>
-                <p className="font-display text-2xl font-bold [overflow-wrap:anywhere]">{latest.price.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} VES</p>
+                <p className="font-display text-xl sm:text-2xl font-bold [overflow-wrap:anywhere]">{latest.price.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} VES</p>
                 {periodChange !== null && (
                   <p className="text-sm text-on-surface-variant">
                     {periodChange > 0 ? '+' : ''}{periodChange.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% entre la primera y la última observación
@@ -284,9 +284,9 @@ export const HistoryTab = React.memo<HistoryTabProps>(({ onTriggerToast, observa
         )}
       </motion.section>
 
-      <motion.section variants={itemVariants} className="space-y-5">
+      <motion.section variants={itemVariants} className="space-y-4 sm:space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-xl font-bold text-on-surface">Observaciones por día</h3>
+          <h3 className="font-display text-lg sm:text-xl font-bold text-on-surface">Observaciones por día</h3>
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex flex-wrap bg-white/[0.03] rounded-xl p-1 gap-1">
               {(['all', 'up', 'down'] as const).map(f => (

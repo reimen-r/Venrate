@@ -76,28 +76,28 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
   };
 
   return (
-    <motion.div id="alerts-tab" className="space-y-10 sm:space-y-6" variants={containerVariants} initial="hidden" animate="visible">
+    <motion.div id="alerts-tab" className="space-y-6" variants={containerVariants} initial="hidden" animate="visible">
       <motion.header className="space-y-2" variants={itemVariants}>
-        <h2 className="font-display text-3xl font-bold tracking-tight text-on-surface [overflow-wrap:anywhere]">Alertas de precio</h2>
+        <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-on-surface [overflow-wrap:anywhere]">Alertas de precio</h2>
         <p className="text-sm leading-relaxed text-on-surface-variant">
           Venrate comprueba tus alertas con la app abierta, al recibir una tasa consultada que cruza el umbral.
         </p>
       </motion.header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         <motion.div variants={itemVariants} className="min-w-0 lg:col-span-7 glass-card rounded-3xl p-3 sm:p-6 lg:p-6">
-            <div className="flex flex-wrap items-center gap-2 mb-6">
+            <div className="flex flex-wrap items-center gap-2 mb-4 sm:mb-6">
               <motion.div whileHover={{ scale: 1.05, rotate: 5 }}
-                className="w-12 h-12 rounded-full bg-secondary/10 flex items-center justify-center border border-secondary/20">
+                className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-secondary/10 flex items-center justify-center border border-secondary/20">
                 <Bell className="text-secondary w-5 h-5" />
               </motion.div>
               <div>
-                <h3 className="font-display text-lg font-bold text-on-surface">Nueva Alerta de Precio</h3>
+                <h3 className="font-display text-base sm:text-lg font-bold text-on-surface">Nueva Alerta de Precio</h3>
                 <p className="font-sans text-[11px] text-on-surface-variant">Fija avisos según rangos específicos</p>
               </div>
             </div>
 
-            <form noValidate onSubmit={handleSubmitAlert} className="space-y-5">
+            <form noValidate onSubmit={handleSubmitAlert} className="space-y-4 sm:space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-1.5">
                   <label htmlFor="alert-currency" className="block font-mono text-[10px] uppercase font-bold text-on-surface-variant tracking-wider ml-2">Divisa</label>
@@ -143,7 +143,7 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
                     aria-describedby={validationError ? "alert-target-error" : undefined}
                     placeholder="Ej: 700.00"
                     required
-                    className={`min-w-0 w-full bg-white/[0.02] border rounded-2xl px-5 py-3.5 text-sm text-on-surface focus:border-primary/30 transition-colors ${
+                    className={`min-w-0 w-full bg-white/[0.02] border rounded-2xl px-5 py-3 sm:py-3.5 text-sm text-on-surface focus:border-primary/30 transition-colors ${
                       validationError ? 'border-tertiary/50' : 'border-white/[0.06]'
                     }`}
                   />
@@ -178,9 +178,9 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
             </form>
         </motion.div>
 
-        <div className="min-w-0 lg:col-span-5 space-y-6">
+        <div className="min-w-0 lg:col-span-5 space-y-4 sm:space-y-6">
           <motion.div variants={itemVariants} className="glass-card rounded-3xl p-3 sm:p-6 lg:p-6">
-            <h3 className="font-display text-lg font-bold text-on-surface mb-5">Alertas activas ({alerts.length})</h3>
+            <h3 className="font-display text-base sm:text-lg font-bold text-on-surface mb-4 sm:mb-5">Alertas activas ({alerts.length})</h3>
             <div className="space-y-3">
               {alerts.length === 0 ? (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-6 text-on-surface-variant text-sm">
@@ -202,7 +202,7 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <motion.div whileHover={{ scale: 1.1 }}
-                            className={`w-11 h-11 rounded-xl flex items-center justify-center ${
+                            className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center ${
                               alert.condition === 'greater' ? 'bg-secondary/10 text-secondary' : 'bg-primary/10 text-primary'
                             }`}>
                             {alert.condition === 'greater' ? <TrendingUp className="w-5 h-5" /> : <Landmark className="w-5 h-5" />}
@@ -232,7 +232,7 @@ export const AlertsTab = React.memo<AlertsTabProps>(({
           </motion.div>
 
           <motion.aside variants={itemVariants} className="min-w-0 rounded-3xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-6 lg:p-6 space-y-3">
-            <h3 className="font-display text-lg font-bold text-on-surface">Notificaciones del dispositivo</h3>
+            <h3 className="font-display text-base sm:text-lg font-bold text-on-surface">Notificaciones del dispositivo</h3>
             <p role="status" className="text-sm text-on-surface-variant">
               {permission === 'granted' && 'Permiso concedido. Venrate puede mostrar avisos del sistema mientras la app comprueba tus alertas.'}
               {permission === 'denied' && 'Permiso bloqueado. Puedes habilitarlo desde los permisos del sitio en el navegador.'}
